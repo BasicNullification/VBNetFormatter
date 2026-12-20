@@ -21,6 +21,7 @@ export interface Token {
 const wordStart = /[\p{L}\p{Nl}\p{Pc}]/u;
 const wordPart = /[\p{L}\p{Nl}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}]/u;
 const whitespace = /[\p{Zs}\t]/u;
+const lineTerminator = /[\r\n\u2028\u2029]/;
 
 export function tokenize(source: string): Token[] {
     const tokens: Token[] = [];
@@ -31,7 +32,7 @@ export function tokenize(source: string): Token[] {
         const ch = source.charAt(index);
         let kind: TokenKind;
 
-        if (ch === '\r' || ch === '\n') {
+        if (lineTerminator.test(ch)) {
             kind = 'newline';
             index += ch === '\r' && source.charAt(index + 1) === '\n' ? 2 : 1;
         } else if (whitespace.test(ch)) {
@@ -41,7 +42,7 @@ export function tokenize(source: string): Token[] {
             kind = 'comment';
             while (
                 index < source.length &&
-                !/[\r\n]/.test(source.charAt(index))
+                !lineTerminator.test(source.charAt(index))
             )
                 index++;
         } else if (ch === '"') {
@@ -51,7 +52,7 @@ export function tokenize(source: string): Token[] {
             index++;
             while (
                 index < source.length &&
-                !/[\r\n]/.test(source.charAt(index))
+                !lineTerminator.test(source.charAt(index))
             ) {
                 if (source.charAt(index) === '"') {
                     index++;
@@ -69,9 +70,10 @@ export function tokenize(source: string): Token[] {
             if (
                 closed &&
                 characterCount === 1 &&
-                !/[\u2028\u2029\uD800-\uDFFF]/.test(source.charAt(start + 1)) &&
+                !/[\uD800-\uDFFF]/.test(source.charAt(start + 1)) &&
                 /^[Cc]$/.test(source.charAt(index)) &&
                 (afterSuffix === '' ||
+                    lineTerminator.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             ) {
                 kind = 'character';
@@ -254,6 +256,7 @@ export function tokenize(source: string): Token[] {
             if (
                 suffixLength > 0 &&
                 (afterSuffix === '' ||
+                    lineTerminator.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             )
                 index += suffixLength;
@@ -289,12 +292,12 @@ export function tokenize(source: string): Token[] {
                 separated &&
                 beforeWhitespace?.text !== '.' &&
                 beforeWhitespace?.text !== '!' &&
-                (next === '' || /[ \t\r\n]/.test(next))
+                (next === '' || /[ \t]/.test(next) || lineTerminator.test(next))
             ) {
                 kind = 'comment';
                 while (
                     index < source.length &&
-                    !/[\r\n]/.test(source.charAt(index))
+                    !lineTerminator.test(source.charAt(index))
                 )
                     index++;
             }

@@ -14,6 +14,10 @@ const preservationCases = [
     },
     { name: 'whitespace and blank lines', source: ' \t\r\n\n\t ' },
     {
+        name: 'Unicode line terminators and recovery',
+        source: 'Dim x = 1F\u2028REM text _\u2029"open\u2028Dim [名] = "a"c\r\n'
+    },
+    {
         name: 'Unicode spaces and mixed whitespace runs',
         source: '\u00A0\tDim\u2003x = 42\r\n \u202F\u3000\n"\u00A0"\rREM \u2003text'
     },
@@ -258,8 +262,6 @@ test('empty, multi-character and unsupported Unicode contents remain strings', (
         '"😀"',
         '"\uD800"',
         '"\uDC00"',
-        '"\u2028"',
-        '"\u2029"',
         '"a"""',
         '""""""'
     ]) {
@@ -789,9 +791,7 @@ test('non-start Unicode categories and unsupported symbols retain fallback', () 
         '\u20DD',
         '😀',
         '\uD800',
-        '\uDC00',
-        '\u2028',
-        '\u2029'
+        '\uDC00'
     ]) {
         assert.deepEqual(tokenize(prefix + 'name'), [
             ...prefix.split('').map((text, offset) => ({
@@ -1026,8 +1026,6 @@ test('non-space Unicode characters and controls keep fallback tokens', () => {
         '\uFEFF',
         '\u200B',
         '\u180E',
-        '\u2028',
-        '\u2029',
         '\u0085',
         '\v',
         '\f',
@@ -1090,6 +1088,101 @@ test('Unicode whitespace does not extend literal or suffix boundaries', () => {
         { kind: 'whitespace', text: '\u00A0', offset: 2 },
         { kind: 'other', text: ']', offset: 3 }
     ]);
+});
+
+test('Unicode line terminators remain individual tokens alongside CRLF', () => {
+    assert.deepEqual(tokenize('\r\n\u2028\u2029\r\u2028\n'), [
+        { kind: 'newline', text: '\r\n', offset: 0 },
+        { kind: 'newline', text: '\u2028', offset: 2 },
+        { kind: 'newline', text: '\u2029', offset: 3 },
+        { kind: 'newline', text: '\r', offset: 4 },
+        { kind: 'newline', text: '\u2028', offset: 5 },
+        { kind: 'newline', text: '\n', offset: 6 }
+    ]);
+});
+
+test('strings stop before Unicode line terminators and resume on the next line', () => {
+    for (const newline of ['\u2028', '\u2029']) {
+        assert.deepEqual(tokenize('"a""b' + newline + '"c"C'), [
+            { kind: 'string', text: '"a""b', offset: 0 },
+            { kind: 'newline', text: newline, offset: 5 },
+            { kind: 'character', text: '"c"C', offset: 6 }
+        ]);
+        assert.deepEqual(tokenize('"' + newline + '"c'), [
+            { kind: 'string', text: '"', offset: 0 },
+            { kind: 'newline', text: newline, offset: 1 },
+            { kind: 'string', text: '"c', offset: 2 }
+        ]);
+    }
+});
+
+test('apostrophe and REM comments end at Unicode line terminators', () => {
+    for (const newline of ['\u2028', '\u2029']) {
+        for (const comment of ["'text _", 'REM text _', 'REM']) {
+            assert.deepEqual(tokenize(comment + newline + 'Next'), [
+                { kind: 'comment', text: comment, offset: 0 },
+                { kind: 'newline', text: newline, offset: comment.length },
+                { kind: 'word', text: 'Next', offset: comment.length + 1 }
+            ]);
+        }
+        assert.deepEqual(tokenize('obj.' + newline + 'REM text'), [
+            { kind: 'word', text: 'obj', offset: 0 },
+            { kind: 'other', text: '.', offset: 3 },
+            { kind: 'newline', text: newline, offset: 4 },
+            { kind: 'comment', text: 'REM text', offset: 5 }
+        ]);
+    }
+});
+
+test('literal suffixes accept Unicode line terminators as boundaries', () => {
+    for (const newline of ['\u2028', '\u2029']) {
+        for (const literal of [
+            '42UL',
+            '&HFFS',
+            '&B10I',
+            '&O7&',
+            '1.25e-2F',
+            '.5@',
+            '42#',
+            '"a"c'
+        ]) {
+            assert.deepEqual(tokenize(literal + newline + 'x'), [
+                {
+                    kind: literal.startsWith('"') ? 'character' : 'number',
+                    text: literal,
+                    offset: 0
+                },
+                { kind: 'newline', text: newline, offset: literal.length },
+                { kind: 'word', text: 'x', offset: literal.length + 1 }
+            ]);
+        }
+    }
+});
+
+test('Unicode newlines preserve UTF-16 offsets and separate whitespace and words', () => {
+    assert.deepEqual(tokenize('"😀"\u00A0\u2028\u2003\u{10400}\u2029名'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: '\u00A0', offset: 4 },
+        { kind: 'newline', text: '\u2028', offset: 5 },
+        { kind: 'whitespace', text: '\u2003', offset: 6 },
+        { kind: 'word', text: '\u{10400}', offset: 7 },
+        { kind: 'newline', text: '\u2029', offset: 9 },
+        { kind: 'word', text: '名', offset: 10 }
+    ]);
+});
+
+test('unsupported newline-like controls do not end strings or comments', () => {
+    for (const control of ['\u0085', '\v', '\f']) {
+        for (const [source, kind] of [
+            [`"a${control}b"`, 'string'],
+            [`'a${control}b`, 'comment'],
+            [`REM a${control}b`, 'comment']
+        ] as const) {
+            assert.deepEqual(tokenize(source), [
+                { kind, text: source, offset: 0 }
+            ]);
+        }
+    }
 });
 
 test('tokenization preserves every source code unit and offset', () => {
