@@ -51,6 +51,10 @@ const preservationCases = [
         source: 'Dim n = -&b_0010_1100uL\r\nDim m = &B_\nREM &B1010\r'
     },
     {
+        name: 'octal integers and incomplete prefixes',
+        source: 'Dim n = -&o_007_654uL\r\nDim m = &O_\nREM &O777\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -372,7 +376,7 @@ test('only ASCII decimal digits are recognized in this slice', () => {
 });
 
 test('unsupported numeric forms retain separate components', () => {
-    assert.deepEqual(tokenize('12.5 1E3 42FD 1_bad &O77'), [
+    assert.deepEqual(tokenize('12.5 1E3 42FD 1_bad &Q77'), [
         { kind: 'number', text: '12', offset: 0 },
         { kind: 'other', text: '.', offset: 2 },
         { kind: 'number', text: '5', offset: 3 },
@@ -387,7 +391,7 @@ test('unsupported numeric forms retain separate components', () => {
         { kind: 'word', text: '_bad', offset: 15 },
         { kind: 'whitespace', text: ' ', offset: 19 },
         { kind: 'other', text: '&', offset: 20 },
-        { kind: 'word', text: 'O77', offset: 21 }
+        { kind: 'word', text: 'Q77', offset: 21 }
     ]);
 });
 
@@ -817,5 +821,118 @@ test('binary, hex and decimal scanning retain their own digit alphabets', () => 
         { kind: 'other', text: '&', offset: 13 },
         { kind: 'whitespace', text: ' ', offset: 14 },
         { kind: 'word', text: 'B10', offset: 15 }
+    ]);
+});
+
+test('octal integers preserve prefix casing, zeros and separators', () => {
+    for (const source of [
+        '&O0',
+        '&o7',
+        '&O01234567',
+        '&o_007_654',
+        '&O1_2_3',
+        `&O${'01234567'.repeat(1000)}`
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('octal integers include supported integral suffixes', () => {
+    for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
+        const source = `&o_007_654${suffix}`;
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('missing octal digits retain prefix fallback tokens', () => {
+    for (const tail of [
+        'O',
+        'o_',
+        'O__07',
+        'O8',
+        'O9',
+        'O_8',
+        'O_７',
+        'O 07'
+    ]) {
+        assert.deepEqual(tokenize(`&${tail}`), [
+            { kind: 'other', text: '&', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: token.offset + 1
+            }))
+        ]);
+    }
+});
+
+test('unsupported octal tails preserve the valid prefix and remaining tokens', () => {
+    for (const [source, prefix, tail] of [
+        ['&O078', '&O07', '8'],
+        ['&O079', '&O07', '9'],
+        ['&O07A', '&O07', 'A'],
+        ['&O07_', '&O07', '_'],
+        ['&O07__01', '&O07', '__01'],
+        ['&O07_UL', '&O07', '_UL'],
+        ['&O07ULong', '&O07', 'ULong'],
+        ['&O07Sé', '&O07', 'Sé'],
+        ['&O07F', '&O07', 'F']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: prefix, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: prefix.length + token.offset
+            }))
+        ]);
+    }
+});
+
+test('octal tokens preserve signs, punctuation and UTF-16 offsets', () => {
+    assert.deepEqual(tokenize('"😀" -&o_07uL,+&O0'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '&o_07uL', offset: 6 },
+        { kind: 'other', text: ',', offset: 13 },
+        { kind: 'other', text: '+', offset: 14 },
+        { kind: 'number', text: '&O0', offset: 15 }
+    ]);
+});
+
+test('octal prefixes recover at newlines and stay opaque in strings/comments', () => {
+    for (const eol of ['\r\n', '\r', '\n']) {
+        assert.deepEqual(tokenize(`&O_${eol}&O7`), [
+            { kind: 'other', text: '&', offset: 0 },
+            { kind: 'word', text: 'O_', offset: 1 },
+            { kind: 'newline', text: eol, offset: 3 },
+            { kind: 'number', text: '&O7', offset: 3 + eol.length }
+        ]);
+    }
+    for (const [source, kind] of [
+        ['"&O_07"', 'string'],
+        ["' &O_07", 'comment'],
+        ['REM &O_07', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('octal recognition preserves other bases and spaced ampersand behavior', () => {
+    assert.deepEqual(tokenize('1& &O77 &B10 &HAB & O77'), [
+        { kind: 'number', text: '1&', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 2 },
+        { kind: 'number', text: '&O77', offset: 3 },
+        { kind: 'whitespace', text: ' ', offset: 7 },
+        { kind: 'number', text: '&B10', offset: 8 },
+        { kind: 'whitespace', text: ' ', offset: 12 },
+        { kind: 'number', text: '&HAB', offset: 13 },
+        { kind: 'whitespace', text: ' ', offset: 17 },
+        { kind: 'other', text: '&', offset: 18 },
+        { kind: 'whitespace', text: ' ', offset: 19 },
+        { kind: 'word', text: 'O77', offset: 20 }
     ]);
 });

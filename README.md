@@ -38,7 +38,9 @@ Hexadecimal integers are recognized as `number` tokens with a case-insensitive `
 
 Binary integers use a case-insensitive `&B` prefix and at least one ASCII `0` or `1`, following Microsoft's [binary literal examples](https://learn.microsoft.com/en-us/dotnet/visual-basic/programming-guide/language-features/data-types/type-characters). They support the same single separators, optional single separator after the prefix, and bounded integral suffixes as hexadecimal tokens. Missing-digit prefixes such as `&B_` retain punctuation/word tokens. Invalid tails remain separate: `&B102` becomes `&B10` plus `2`, and `&B10F` becomes `&B10` plus `F`. Recognition preserves raw text without interpreting or validating the value.
 
-Numeric support is incomplete: non-integral suffixes (`D`, `F`, `R`, `@`, `!`, `#`) on decimal forms, fractions, exponents, repeated separators, octal prefixes and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
+Octal integers use a case-insensitive `&O` prefix and at least one ASCII digit `0–7`, following Microsoft's [octal literal reference](https://learn.microsoft.com/en-us/dotnet/visual-basic/programming-guide/language-features/data-types/type-characters). They support the same single separators, optional single separator after the prefix, and bounded integral suffixes as binary and hexadecimal tokens. Missing-digit prefixes such as `&O_` retain punctuation/word tokens. Invalid tails remain separate: `&O078` becomes `&O07` plus `8`, and `&O07F` becomes `&O07` plus `F`. Recognition preserves raw text without conversion or range validation.
+
+Numeric support is incomplete: non-integral suffixes (`D`, `F`, `R`, `@`, `!`, `#`) on decimal forms, fractions, exponents, repeated separators and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
 
 This is a foundation for adding safe formatting rules in small slices, not a working production formatter. No runtime npm dependencies. Development dependencies are pinned by the tracked package-lock.json. The extension identifier is `basicnullification.vbnet-formatter`.
 
@@ -58,4 +60,4 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 ## Next step
 
-Complete the host smoke tests and take octal integer tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
+Complete the host smoke tests and take decimal fractional literal tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.

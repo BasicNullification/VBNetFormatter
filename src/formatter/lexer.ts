@@ -76,7 +76,8 @@ export function tokenize(source: string): Token[] {
         } else if (
             /[0-9]/.test(ch) ||
             /^&[Hh]_?[0-9A-Fa-f]/.test(source.slice(index, index + 4)) ||
-            /^&[Bb]_?[01]/.test(source.slice(index, index + 4))
+            /^&[Bb]_?[01]/.test(source.slice(index, index + 4)) ||
+            /^&[Oo]_?[0-7]/.test(source.slice(index, index + 4))
         ) {
             // Require a valid digit before committing to a base prefix. Keep
             // digits, single separators and integral suffixes as written.
@@ -85,9 +86,10 @@ export function tokenize(source: string): Token[] {
             const prefixed = ch === '&';
             let digit = /[0-9]/;
             if (prefixed) {
-                digit = /[Hh]/.test(source.charAt(index + 1))
-                    ? /[0-9A-Fa-f]/
-                    : /[01]/;
+                const prefix = source.charAt(index + 1);
+                if (/[Hh]/.test(prefix)) digit = /[0-9A-Fa-f]/;
+                else if (/[Bb]/.test(prefix)) digit = /[01]/;
+                else digit = /[0-7]/;
                 index += 2;
                 if (source.charAt(index) === '_') index++;
             }
