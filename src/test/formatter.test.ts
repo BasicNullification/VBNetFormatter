@@ -103,6 +103,10 @@ const preservationCases = [
         source: 'Dim café = 日本語\r\nDim e\u0301 = \u{10400}２\nDim a\u200Cb = ‿name\r'
     },
     {
+        name: 'Unicode bracketed identifiers and incomplete names',
+        source: 'Dim [café] = [\u{10400}２]\r\nDim [e\u0301] = [‿名]\nDim x = [日本語\r'
+    },
+    {
         name: 'incomplete block and continuation',
         source: 'Module M\nDim x = 1 + _\n'
     }
@@ -822,16 +826,133 @@ test('Unicode continuation text prevents REM identifiers becoming comments', () 
     ]);
 });
 
-test('Unicode bracketed names keep brackets separate while contents use word scanning', () => {
+test('Unicode bracketed names include brackets with exact UTF-16 offsets', () => {
     assert.deepEqual(tokenize('[café] [\u{10400}名]'), [
-        { kind: 'other', text: '[', offset: 0 },
-        { kind: 'word', text: 'café', offset: 1 },
-        { kind: 'other', text: ']', offset: 5 },
+        { kind: 'bracketedIdentifier', text: '[café]', offset: 0 },
         { kind: 'whitespace', text: ' ', offset: 6 },
-        { kind: 'other', text: '[', offset: 7 },
-        { kind: 'word', text: '\u{10400}名', offset: 8 },
-        { kind: 'other', text: ']', offset: 11 }
+        { kind: 'bracketedIdentifier', text: '[\u{10400}名]', offset: 7 }
     ]);
+});
+
+test('Unicode bracketed names accept identifier character categories without normalization', () => {
+    for (const name of [
+        '日本語',
+        'Δείγμα',
+        'ǅname',
+        'ʰname',
+        'Ⅻname',
+        'É',
+        'e\u0301',
+        'क\u093E',
+        'a２٣',
+        'a\u{1D7CE}',
+        'a\u200Cb',
+        'a\u{E0001}b',
+        '\u{20000}',
+        'a‿b'
+    ]) {
+        const source = `[${name}]`;
+        assert.deepEqual(tokenize(source), [
+            { kind: 'bracketedIdentifier', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('bracketed Unicode connectors require another identifier character', () => {
+    for (const name of [
+        '_名',
+        '‿名',
+        '‿_',
+        '‿\u0301',
+        '_\u{10400}',
+        '‿\u{1D7CE}'
+    ]) {
+        const source = `[${name}]`;
+        assert.deepEqual(tokenize(source), [
+            { kind: 'bracketedIdentifier', text: source, offset: 0 }
+        ]);
+    }
+    for (const name of ['_', '‿']) {
+        assert.deepEqual(tokenize(`[${name}]`), [
+            { kind: 'other', text: '[', offset: 0 },
+            { kind: 'word', text: name, offset: 1 },
+            { kind: 'other', text: ']', offset: 2 }
+        ]);
+    }
+});
+
+test('unsupported Unicode bracketed candidates retain fallback components', () => {
+    for (const source of [
+        '[２name]',
+        '[\u0301name]',
+        '[\u200Cname]',
+        '[\uFEFFname]',
+        '[😀]',
+        '[\uD800]',
+        '[\uDC00]',
+        '[a😀b]',
+        '[a\u20DD]',
+        '[日本 語]',
+        '[名\u00A0]',
+        '[名$]',
+        '[名'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'other', text: '[', offset: 0 },
+            ...tokenize(source.slice(1)).map((token) => ({
+                ...token,
+                offset: 1 + token.offset
+            }))
+        ]);
+    }
+});
+
+test('incomplete Unicode bracketed names recover before the next line', () => {
+    for (const newline of ['\r\n', '\r', '\n']) {
+        assert.deepEqual(tokenize('[名' + newline + '[\u{10400}]'), [
+            { kind: 'other', text: '[', offset: 0 },
+            { kind: 'word', text: '名', offset: 1 },
+            { kind: 'newline', text: newline, offset: 2 },
+            {
+                kind: 'bracketedIdentifier',
+                text: '[\u{10400}]',
+                offset: 2 + newline.length
+            }
+        ]);
+    }
+    for (const newline of ['\u2028', '\u2029']) {
+        assert.ok(
+            tokenize('[名' + newline + ']').every(
+                (token) => token.kind !== 'bracketedIdentifier'
+            )
+        );
+    }
+});
+
+test('Unicode bracketed tokens retain member, suffix and extra-bracket boundaries', () => {
+    assert.deepEqual(tokenize('"😀" [名].[é]]$'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'bracketedIdentifier', text: '[名]', offset: 5 },
+        { kind: 'other', text: '.', offset: 8 },
+        { kind: 'bracketedIdentifier', text: '[é]', offset: 9 },
+        { kind: 'other', text: ']', offset: 12 },
+        { kind: 'other', text: '$', offset: 13 }
+    ]);
+    assert.deepEqual(tokenize('[名][é]'), [
+        { kind: 'bracketedIdentifier', text: '[名]', offset: 0 },
+        { kind: 'bracketedIdentifier', text: '[é]', offset: 3 }
+    ]);
+});
+
+test('Unicode brackets stay opaque inside strings and comments', () => {
+    for (const [source, kind] of [
+        ['"[名] [é]"', 'string'],
+        ["'[名] [é]", 'comment'],
+        ['REM [名] [é]', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
 });
 
 test('Unicode contents stay opaque in recognized literals and comments', () => {
@@ -930,8 +1051,6 @@ test('malformed and unsupported bracketed names retain fallback tokens', () => {
         '[1name]',
         '[two words]',
         '[name$]',
-        '[café]',
-        '[日本語]',
         '[unfinished',
         '[name\r\n]'
     ]) {

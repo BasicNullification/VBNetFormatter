@@ -141,16 +141,24 @@ export function tokenize(source: string): Token[] {
                 index++;
             }
         } else if (ch === '[') {
-            // Recognize only complete ASCII identifier names for now. Failed
+            // Recognize only complete identifier names. Failed
             // candidates leave '[' as punctuation and use the usual fallback.
             let end = index + 1;
-            const first = source.charAt(end);
-            if (/[A-Za-z_]/.test(first)) {
-                end++;
-                while (/[A-Za-z0-9_]/.test(source.charAt(end))) end++;
+            const first = String.fromCodePoint(source.codePointAt(end) ?? 0);
+            let characterCount = 0;
+            if (wordStart.test(first)) {
+                while (end < source.length) {
+                    const character = String.fromCodePoint(
+                        source.codePointAt(end)!
+                    );
+                    if (!wordPart.test(character)) break;
+                    characterCount++;
+                    end += character.length;
+                }
             }
             const hasName =
-                end > index + 1 && (first !== '_' || end > index + 2);
+                characterCount > 0 &&
+                (!/\p{Pc}/u.test(first) || characterCount > 1);
             if (hasName && source.charAt(end) === ']') {
                 kind = 'bracketedIdentifier';
                 index = end + 1;
