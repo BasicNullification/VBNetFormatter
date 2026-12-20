@@ -39,6 +39,10 @@ const preservationCases = [
         source: 'Dim d = # 012-020-2026 #\r\nDim e = #1/2/0001#\nDim x = #1/2/\r'
     },
     {
+        name: 'time-only literals and incomplete times',
+        source: 'Dim t = # 01:02:03 pM #\r\nDim u = #1AM#\nDim x = #12:\r'
+    },
+    {
         name: 'decimal integers with signs and leading zeros',
         source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n'
     },
@@ -366,8 +370,6 @@ test('unsupported date shapes keep the opening hash and fallback components', ()
         '#1/2/2026\u00A0#',
         '#1.2.2026#',
         '#1/2/2026 12:30#',
-        '#12:30#',
-        '#1AM#',
         '#January 2, 2026#',
         '#1/2/2026text#'
     ]) {
@@ -434,6 +436,143 @@ test('date recognition preserves directive markers and numeric hash suffixes', (
         { kind: 'other', text: '+', offset: 4 },
         { kind: 'whitespace', text: ' ', offset: 5 },
         { kind: 'date', text: '#1/2/2026#', offset: 6 }
+    ]);
+});
+
+test('time-only literals retain digits, padding, seconds and AM/PM casing', () => {
+    for (const source of [
+        '#0:0#',
+        '#23:59:59#',
+        '# 01:02:03 #',
+        '#\t001:002\t #',
+        '#12:30AM#',
+        '#12:30 pm#',
+        '#12:30:45 aM#',
+        '#1AM#',
+        '# 01\tpM #',
+        '#99:99:99PM#',
+        '#12345678901234567890:00000000000000000001#'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'date', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('incomplete and unsupported time shapes retain fallback components', () => {
+    for (const source of [
+        '#12#',
+        '#12:#',
+        '#:30#',
+        '#12::30#',
+        '#12:30:#',
+        '#12:30:45:01#',
+        '#12:30',
+        '#12:30AM',
+        '#1A#',
+        '#1A M#',
+        '#1PMtext#',
+        '#12:30 AMPM#',
+        '#12 :30#',
+        '#12: 30#',
+        '#12:30: 45#',
+        '#1_2:30#',
+        '#１２:30#',
+        '#12:30\u00A0PM#',
+        '#\u00A012:30#',
+        '#12:30.5#',
+        '#12:30Z#',
+        '#+12:30#',
+        '#1/2/2026 12:30#'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'other', text: '#', offset: 0 },
+            ...tokenize(source.slice(1)).map((token) => ({
+                ...token,
+                offset: 1 + token.offset
+            }))
+        ]);
+        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+    }
+});
+
+test('time-only hashes delimit adjacent punctuation and words', () => {
+    for (const tail of [
+        ' ',
+        '\t',
+        '(',
+        ')',
+        ',',
+        '.',
+        '+',
+        '&',
+        'name',
+        'é',
+        "'x",
+        '"x"'
+    ]) {
+        const literal = '#1:02PM#';
+        assert.deepEqual(tokenize(literal + tail), [
+            { kind: 'date', text: literal, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: literal.length + token.offset
+            }))
+        ]);
+    }
+});
+
+test('time candidates recover at newlines and never absorb line breaks', () => {
+    for (const newline of ['\r\n', '\r', '\n']) {
+        assert.deepEqual(tokenize('#12:' + newline + '#1AM#'), [
+            { kind: 'other', text: '#', offset: 0 },
+            { kind: 'number', text: '12', offset: 1 },
+            { kind: 'other', text: ':', offset: 3 },
+            { kind: 'newline', text: newline, offset: 4 },
+            { kind: 'date', text: '#1AM#', offset: 4 + newline.length }
+        ]);
+    }
+    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+        for (const source of [
+            '#12:' + newline + '30#',
+            '#12:30' + newline + 'PM#',
+            '#1PM' + newline + '#'
+        ]) {
+            assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+            assert.equal(
+                tokenize(source)
+                    .map((token) => token.text)
+                    .join(''),
+                source
+            );
+        }
+    }
+});
+
+test('time-only tokens preserve UTF-16 offsets and neighboring date literals', () => {
+    assert.deepEqual(tokenize('"😀" #1AM##1/2/2026# 42#'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'date', text: '#1AM#', offset: 5 },
+        { kind: 'date', text: '#1/2/2026#', offset: 10 },
+        { kind: 'whitespace', text: ' ', offset: 20 },
+        { kind: 'number', text: '42#', offset: 21 }
+    ]);
+});
+
+test('time-like contents in strings, comments and directives stay separate', () => {
+    for (const [source, kind] of [
+        ['"#12:30#"', 'string'],
+        ["'#1PM#", 'comment'],
+        ['REM #12:30AM#', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+    assert.deepEqual(tokenize('#Region "12:30"'), [
+        { kind: 'other', text: '#', offset: 0 },
+        { kind: 'word', text: 'Region', offset: 1 },
+        { kind: 'whitespace', text: ' ', offset: 7 },
+        { kind: 'string', text: '"12:30"', offset: 8 }
     ]);
 });
 

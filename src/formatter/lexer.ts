@@ -78,11 +78,12 @@ export function tokenize(source: string): Token[] {
                 index++;
             }
         } else if (ch === '#') {
-            // Commit only to a complete ASCII date-only shape. A failed
-            // candidate consumes just '#' before normal fallback resumes.
+            // Commit only to a complete ASCII date-only or time-only shape.
+            // Failed candidates consume just '#' before normal fallback resumes.
             kind = 'other';
             let end = index + 1;
             while (/[ \t]/.test(source.charAt(end))) end++;
+            const contentStart = end;
             let separator = '';
             let complete = true;
             for (let component = 0; component < 3; component++) {
@@ -105,6 +106,28 @@ export function tokenize(source: string): Token[] {
                 }
             }
             while (/[ \t]/.test(source.charAt(end))) end++;
+            if (!complete || source.charAt(end) !== '#') {
+                // Retry as a time: H:M[:S] with optional AM/PM, or H AM/PM.
+                end = contentStart;
+                complete = true;
+                let components = 0;
+                for (let component = 0; component < 3; component++) {
+                    const digitsStart = end;
+                    while (/[0-9]/.test(source.charAt(end))) end++;
+                    if (end === digitsStart) {
+                        complete = false;
+                        break;
+                    }
+                    components++;
+                    if (component === 2 || source.charAt(end) !== ':') break;
+                    end++;
+                }
+                while (/[ \t]/.test(source.charAt(end))) end++;
+                const hasAmPm = /^(AM|PM)$/i.test(source.slice(end, end + 2));
+                if (hasAmPm) end += 2;
+                complete = complete && (components > 1 || hasAmPm);
+                while (/[ \t]/.test(source.charAt(end))) end++;
+            }
             if (complete && source.charAt(end) === '#') {
                 kind = 'date';
                 index = end + 1;
