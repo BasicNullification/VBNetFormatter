@@ -14,6 +14,10 @@ const preservationCases = [
     },
     { name: 'whitespace and blank lines', source: ' \t\r\n\n\t ' },
     {
+        name: 'Unicode spaces and mixed whitespace runs',
+        source: '\u00A0\tDim\u2003x = 42\r\n \u202F\u3000\n"\u00A0"\rREM \u2003text'
+    },
+    {
         name: 'escaped quotes and comments',
         source: 'Dim s = "it\'s ""VB""" \' café'
     },
@@ -786,7 +790,6 @@ test('non-start Unicode categories and unsupported symbols retain fallback', () 
         '😀',
         '\uD800',
         '\uDC00',
-        '\u00A0',
         '\u2028',
         '\u2029'
     ]) {
@@ -973,6 +976,119 @@ test('Unicode words leave numeric suffix boundaries conservative', () => {
         { kind: 'whitespace', text: ' ', offset: 4 },
         { kind: 'number', text: '1.25', offset: 5 },
         { kind: 'word', text: 'D名', offset: 9 }
+    ]);
+});
+
+test('Unicode space separators and tabs form whitespace tokens', () => {
+    for (const source of [
+        ' ',
+        '\t',
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000',
+        ' \t\u00A0\u2003\u3000\t '
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'whitespace', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('Unicode whitespace preserves UTF-16 offsets and CRLF/CR/LF boundaries', () => {
+    assert.deepEqual(tokenize('"😀"\u00A0 \t名\u2003\r\n\u3000\r\u202F\n'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: '\u00A0 \t', offset: 4 },
+        { kind: 'word', text: '名', offset: 7 },
+        { kind: 'whitespace', text: '\u2003', offset: 8 },
+        { kind: 'newline', text: '\r\n', offset: 9 },
+        { kind: 'whitespace', text: '\u3000', offset: 11 },
+        { kind: 'newline', text: '\r', offset: 12 },
+        { kind: 'whitespace', text: '\u202F', offset: 13 },
+        { kind: 'newline', text: '\n', offset: 14 }
+    ]);
+});
+
+test('non-space Unicode characters and controls keep fallback tokens', () => {
+    for (const source of [
+        '\uFEFF',
+        '\u200B',
+        '\u180E',
+        '\u2028',
+        '\u2029',
+        '\u0085',
+        '\v',
+        '\f',
+        '\u0000'
+    ]) {
+        assert.deepEqual(tokenize('\u00A0' + source + '\u2003'), [
+            { kind: 'whitespace', text: '\u00A0', offset: 0 },
+            { kind: 'other', text: source, offset: 1 },
+            { kind: 'whitespace', text: '\u2003', offset: 2 }
+        ]);
+    }
+});
+
+test('Unicode spaces remain opaque in literals and comments', () => {
+    for (const [source, kind] of [
+        ['"\u00A0\u2003"', 'string'],
+        ['"\u00A0"c', 'character'],
+        ["'\u00A0\u2003", 'comment'],
+        ['REM \u00A0\u2003', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('Unicode whitespace does not extend the ASCII REM separator subset', () => {
+    for (const source of [
+        '\u00A0REM text',
+        ' \u2003\tREM text',
+        'x\u3000REM text',
+        'REM\u00A0text',
+        'obj.\u00A0 REM text',
+        'obj!\u2003REM text'
+    ]) {
+        assert.ok(tokenize(source).every((token) => token.kind !== 'comment'));
+    }
+    assert.deepEqual(tokenize('REM \u00A0text'), [
+        { kind: 'comment', text: 'REM \u00A0text', offset: 0 }
+    ]);
+});
+
+test('Unicode whitespace does not extend literal or suffix boundaries', () => {
+    assert.deepEqual(tokenize('42F\u00A0"a"C\u2003'), [
+        { kind: 'number', text: '42', offset: 0 },
+        { kind: 'word', text: 'F', offset: 2 },
+        { kind: 'whitespace', text: '\u00A0', offset: 3 },
+        { kind: 'string', text: '"a"', offset: 4 },
+        { kind: 'word', text: 'C', offset: 7 },
+        { kind: 'whitespace', text: '\u2003', offset: 8 }
+    ]);
+    for (const source of [
+        '#\u00A01/2/2026#',
+        '#1/2/2026\u200312:30#',
+        '#1\u3000PM#'
+    ]) {
+        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+    }
+    assert.deepEqual(tokenize('[名\u00A0]'), [
+        { kind: 'other', text: '[', offset: 0 },
+        { kind: 'word', text: '名', offset: 1 },
+        { kind: 'whitespace', text: '\u00A0', offset: 2 },
+        { kind: 'other', text: ']', offset: 3 }
     ]);
 });
 

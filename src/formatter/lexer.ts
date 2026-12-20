@@ -20,6 +20,7 @@ export interface Token {
 
 const wordStart = /[\p{L}\p{Nl}\p{Pc}]/u;
 const wordPart = /[\p{L}\p{Nl}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}]/u;
+const whitespace = /[\p{Zs}\t]/u;
 
 export function tokenize(source: string): Token[] {
     const tokens: Token[] = [];
@@ -33,13 +34,9 @@ export function tokenize(source: string): Token[] {
         if (ch === '\r' || ch === '\n') {
             kind = 'newline';
             index += ch === '\r' && source.charAt(index + 1) === '\n' ? 2 : 1;
-        } else if (ch === ' ' || ch === '\t') {
+        } else if (whitespace.test(ch)) {
             kind = 'whitespace';
-            while (
-                source.charAt(index) === ' ' ||
-                source.charAt(index) === '\t'
-            )
-                index++;
+            while (whitespace.test(source.charAt(index))) index++;
         } else if (ch === "'") {
             kind = 'comment';
             while (
@@ -283,7 +280,8 @@ export function tokenize(source: string): Token[] {
             const separated =
                 previous === undefined ||
                 previous.kind === 'newline' ||
-                previous.kind === 'whitespace' ||
+                (previous.kind === 'whitespace' &&
+                    /^[ \t]+$/.test(previous.text)) ||
                 previous.text === ':';
             const next = source.charAt(index);
             if (
