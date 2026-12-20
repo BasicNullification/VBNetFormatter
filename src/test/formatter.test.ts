@@ -43,6 +43,10 @@ const preservationCases = [
         source: 'Dim t = # 01:02:03 pM #\r\nDim u = #1AM#\nDim x = #12:\r'
     },
     {
+        name: 'combined date and time literals',
+        source: 'Dim d = # 01-02-2026\t03:04:05 pM #\r\nDim e = #1/2/2026 1AM#\nDim x = #1/2/2026 12:\r'
+    },
+    {
         name: 'decimal integers with signs and leading zeros',
         source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n'
     },
@@ -369,7 +373,6 @@ test('unsupported date shapes keep the opening hash and fallback components', ()
         '#\u00A01/2/2026#',
         '#1/2/2026\u00A0#',
         '#1.2.2026#',
-        '#1/2/2026 12:30#',
         '#January 2, 2026#',
         '#1/2/2026text#'
     ]) {
@@ -482,8 +485,7 @@ test('incomplete and unsupported time shapes retain fallback components', () => 
         '#\u00A012:30#',
         '#12:30.5#',
         '#12:30Z#',
-        '#+12:30#',
-        '#1/2/2026 12:30#'
+        '#+12:30#'
     ]) {
         assert.deepEqual(tokenize(source), [
             { kind: 'other', text: '#', offset: 0 },
@@ -574,6 +576,131 @@ test('time-like contents in strings, comments and directives stay separate', () 
         { kind: 'whitespace', text: ' ', offset: 7 },
         { kind: 'string', text: '"12:30"', offset: 8 }
     ]);
+});
+
+test('combined literals retain date/time spelling and separator whitespace', () => {
+    for (const date of ['1/2/2026', '001-002-0001', '99/00/00']) {
+        for (const time of [
+            '0:0',
+            '23:59:59',
+            '01:02:03 pM',
+            '1AM',
+            '01\tam'
+        ]) {
+            for (const separator of [' ', '\t', ' \t  ']) {
+                const source = `# ${date}${separator}${time}\t#`;
+                assert.deepEqual(tokenize(source), [
+                    { kind: 'date', text: source, offset: 0 }
+                ]);
+            }
+        }
+    }
+});
+
+test('combined literals require complete supported date and time components', () => {
+    for (const source of [
+        '#1/2/2026T12:30#',
+        '#1/2/2026\u00A012:30#',
+        '#1/2/2026 12#',
+        '#1/2/2026 12:#',
+        '#1/2/2026 12:30:#',
+        '#1/2/2026 12:30:45:01#',
+        '#1/2/2026 12:30',
+        '#1/2/2026 1AM',
+        '#1/2/2026 1AMtext#',
+        '#1/2/2026 1A M#',
+        '#1/2/2026 12:30.5#',
+        '#1/2/2026 12:30Z#',
+        '#1/2-2026 12:30#',
+        '#1/2/ 2026 12:30#',
+        '#1_0/2/2026 12:30#',
+        '#1/2/2026 １２:30#',
+        '#1/2/2026 12 :30#',
+        '#1/2/2026 12: 30#',
+        '#1/2/2026 12:30\u00A0PM#',
+        '#1/2/2026 12:30 1/2/2026#',
+        '#12:30 1/2/2026#'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'other', text: '#', offset: 0 },
+            ...tokenize(source.slice(1)).map((token) => ({
+                ...token,
+                offset: 1 + token.offset
+            }))
+        ]);
+        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+    }
+});
+
+test('combined candidates never absorb physical or Unicode line breaks', () => {
+    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+        for (const source of [
+            '#1/2/2026' + newline + '12:30#',
+            '#1/2/2026 12:' + newline + '30#',
+            '#1/2/2026 12:30' + newline + 'PM#',
+            '#1/2/2026 1PM' + newline + '#'
+        ]) {
+            assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+            assert.equal(
+                tokenize(source)
+                    .map((token) => token.text)
+                    .join(''),
+                source
+            );
+        }
+    }
+    assert.deepEqual(tokenize('#\r\n#1/2/2026 1AM#'), [
+        { kind: 'other', text: '#', offset: 0 },
+        { kind: 'newline', text: '\r\n', offset: 1 },
+        { kind: 'date', text: '#1/2/2026 1AM#', offset: 3 }
+    ]);
+});
+
+test('combined literals preserve UTF-16 offsets and neighboring token boundaries', () => {
+    assert.deepEqual(tokenize('"😀" #1/2/2026 1AM##2PM# 42#'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'date', text: '#1/2/2026 1AM#', offset: 5 },
+        { kind: 'date', text: '#2PM#', offset: 19 },
+        { kind: 'whitespace', text: ' ', offset: 24 },
+        { kind: 'number', text: '42#', offset: 25 }
+    ]);
+});
+
+test('combined closing hashes delimit punctuation and identifiers', () => {
+    for (const tail of [
+        ' ',
+        '\t',
+        '.',
+        '(',
+        ')',
+        ',',
+        ':',
+        '+',
+        '&',
+        'name',
+        'é',
+        "'x"
+    ]) {
+        const literal = '#1/2/2026 12:30#';
+        assert.deepEqual(tokenize(literal + tail), [
+            { kind: 'date', text: literal, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: literal.length + token.offset
+            }))
+        ]);
+    }
+});
+
+test('combined date/time contents remain opaque in strings and comments', () => {
+    for (const [source, kind] of [
+        ['"#1/2/2026 12:30#"', 'string'],
+        ["'#1/2/2026 12:30#", 'comment'],
+        ['REM #1/2/2026 1AM#', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
 });
 
 test('tokenization preserves every source code unit and offset', () => {

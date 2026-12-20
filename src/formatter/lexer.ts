@@ -78,7 +78,7 @@ export function tokenize(source: string): Token[] {
                 index++;
             }
         } else if (ch === '#') {
-            // Commit only to a complete ASCII date-only or time-only shape.
+            // Commit only to a complete supported ASCII date/time shape.
             // Failed candidates consume just '#' before normal fallback resumes.
             kind = 'other';
             let end = index + 1;
@@ -105,10 +105,13 @@ export function tokenize(source: string): Token[] {
                     end++;
                 }
             }
+            const dateEnd = end;
             while (/[ \t]/.test(source.charAt(end))) end++;
             if (!complete || source.charAt(end) !== '#') {
-                // Retry as a time: H:M[:S] with optional AM/PM, or H AM/PM.
-                end = contentStart;
+                // A complete date needs whitespace before its time component.
+                // Otherwise retry from the beginning as a time-only literal.
+                const hasDate = complete && end > dateEnd;
+                if (!hasDate) end = contentStart;
                 complete = true;
                 let components = 0;
                 for (let component = 0; component < 3; component++) {
