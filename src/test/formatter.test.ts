@@ -47,6 +47,10 @@ const preservationCases = [
         source: 'Dim n = -&h_00ff_FFuL\r\nDim m = &H\nREM &HFFFF\r'
     },
     {
+        name: 'binary integers and incomplete prefixes',
+        source: 'Dim n = -&b_0010_1100uL\r\nDim m = &B_\nREM &B1010\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -712,5 +716,106 @@ test('hex recognition preserves decimal suffix and spaced ampersand behavior', (
         { kind: 'other', text: '&', offset: 8 },
         { kind: 'whitespace', text: ' ', offset: 9 },
         { kind: 'word', text: 'HFF', offset: 10 }
+    ]);
+});
+
+test('binary integers preserve prefix casing, leading zeros and separators', () => {
+    for (const source of [
+        '&B0',
+        '&b1',
+        '&B00101',
+        '&b_0010_1100',
+        '&B1_0_1',
+        `&B${'01'.repeat(3000)}`
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('binary integers include supported integral suffixes', () => {
+    for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
+        const source = `&b_0010_1100${suffix}`;
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('missing binary digits retain prefix fallback tokens', () => {
+    for (const tail of ['B', 'b_', 'B__01', 'B2', 'B_2', 'B_１', 'B 01']) {
+        assert.deepEqual(tokenize(`&${tail}`), [
+            { kind: 'other', text: '&', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: token.offset + 1
+            }))
+        ]);
+    }
+});
+
+test('unsupported binary tails preserve the valid prefix and remaining tokens', () => {
+    for (const [source, prefix, tail] of [
+        ['&B102', '&B10', '2'],
+        ['&B10A', '&B10', 'A'],
+        ['&B10_', '&B10', '_'],
+        ['&B10__01', '&B10', '__01'],
+        ['&B10_UL', '&B10', '_UL'],
+        ['&B10ULong', '&B10', 'ULong'],
+        ['&B10Sé', '&B10', 'Sé'],
+        ['&B10F', '&B10', 'F']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: prefix, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: prefix.length + token.offset
+            }))
+        ]);
+    }
+});
+
+test('binary tokens preserve signs, punctuation and UTF-16 offsets', () => {
+    assert.deepEqual(tokenize('"😀" -&b_10uL,+&B0'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '&b_10uL', offset: 6 },
+        { kind: 'other', text: ',', offset: 13 },
+        { kind: 'other', text: '+', offset: 14 },
+        { kind: 'number', text: '&B0', offset: 15 }
+    ]);
+});
+
+test('binary prefixes recover at newlines and stay opaque in strings/comments', () => {
+    for (const eol of ['\r\n', '\r', '\n']) {
+        assert.deepEqual(tokenize(`&B_${eol}&B1`), [
+            { kind: 'other', text: '&', offset: 0 },
+            { kind: 'word', text: 'B_', offset: 1 },
+            { kind: 'newline', text: eol, offset: 3 },
+            { kind: 'number', text: '&B1', offset: 3 + eol.length }
+        ]);
+    }
+    for (const [source, kind] of [
+        ['"&B_10"', 'string'],
+        ["' &B_10", 'comment'],
+        ['REM &B_10', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('binary, hex and decimal scanning retain their own digit alphabets', () => {
+    assert.deepEqual(tokenize('1& &B10 &HAB & B10'), [
+        { kind: 'number', text: '1&', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 2 },
+        { kind: 'number', text: '&B10', offset: 3 },
+        { kind: 'whitespace', text: ' ', offset: 7 },
+        { kind: 'number', text: '&HAB', offset: 8 },
+        { kind: 'whitespace', text: ' ', offset: 12 },
+        { kind: 'other', text: '&', offset: 13 },
+        { kind: 'whitespace', text: ' ', offset: 14 },
+        { kind: 'word', text: 'B10', offset: 15 }
     ]);
 });

@@ -75,15 +75,19 @@ export function tokenize(source: string): Token[] {
             }
         } else if (
             /[0-9]/.test(ch) ||
-            /^&[Hh]_?[0-9A-Fa-f]/.test(source.slice(index, index + 4))
+            /^&[Hh]_?[0-9A-Fa-f]/.test(source.slice(index, index + 4)) ||
+            /^&[Bb]_?[01]/.test(source.slice(index, index + 4))
         ) {
-            // Require a hex digit before committing to an &H prefix. Keep
+            // Require a valid digit before committing to a base prefix. Keep
             // digits, single separators and integral suffixes as written.
             // Other numeric forms still have only component tokenization.
             kind = 'number';
-            const hexadecimal = ch === '&';
-            const digit = hexadecimal ? /[0-9A-Fa-f]/ : /[0-9]/;
-            if (hexadecimal) {
+            const prefixed = ch === '&';
+            let digit = /[0-9]/;
+            if (prefixed) {
+                digit = /[Hh]/.test(source.charAt(index + 1))
+                    ? /[0-9A-Fa-f]/
+                    : /[01]/;
                 index += 2;
                 if (source.charAt(index) === '_') index++;
             }

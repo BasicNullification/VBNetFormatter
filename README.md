@@ -36,7 +36,9 @@ Decimal integer tokens also retain single underscores between ASCII digits, such
 
 Hexadecimal integers are recognized as `number` tokens with a case-insensitive `&H` prefix and at least one ASCII hex digit (`0–9`, `A–F`, `a–f`). Single underscores between digits, one optional underscore immediately after the prefix, and the same bounded integral suffixes are supported, following Microsoft's [hexadecimal literal examples](https://learn.microsoft.com/en-us/dotnet/visual-basic/programming-guide/language-features/data-types/type-characters). Spelling is preserved without conversion or range checking. `D` and `F` are hex digits. Missing-digit prefixes such as `&H` or `&H_` retain their existing punctuation/word tokens; unsupported tails retain the recognized numeric prefix plus separate components (for example, `&HFFG` becomes `&HFF` and `G`).
 
-Numeric support is incomplete: non-integral suffixes (`D`, `F`, `R`, `@`, `!`, `#`) on decimal forms, fractions, exponents, repeated separators, binary/octal prefixes and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
+Binary integers use a case-insensitive `&B` prefix and at least one ASCII `0` or `1`, following Microsoft's [binary literal examples](https://learn.microsoft.com/en-us/dotnet/visual-basic/programming-guide/language-features/data-types/type-characters). They support the same single separators, optional single separator after the prefix, and bounded integral suffixes as hexadecimal tokens. Missing-digit prefixes such as `&B_` retain punctuation/word tokens. Invalid tails remain separate: `&B102` becomes `&B10` plus `2`, and `&B10F` becomes `&B10` plus `F`. Recognition preserves raw text without interpreting or validating the value.
+
+Numeric support is incomplete: non-integral suffixes (`D`, `F`, `R`, `@`, `!`, `#`) on decimal forms, fractions, exponents, repeated separators, octal prefixes and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
 
 This is a foundation for adding safe formatting rules in small slices, not a working production formatter. No runtime npm dependencies. Development dependencies are pinned by the tracked package-lock.json. The extension identifier is `basicnullification.vbnet-formatter`.
 
@@ -56,4 +58,4 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 ## Next step
 
-Complete the host smoke tests and take binary integer tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
+Complete the host smoke tests and take octal integer tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
