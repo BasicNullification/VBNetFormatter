@@ -7,6 +7,7 @@ export type TokenKind =
     | 'string'
     | 'character'
     | 'date'
+    | 'directive'
     | 'comment'
     | 'bracketedIdentifier'
     | 'number'
@@ -86,6 +87,41 @@ export function tokenize(source: string): Token[] {
                 index++;
             }
         } else if (ch === '#') {
+            const previous = tokens.at(-1);
+            const beforeIndent =
+                previous?.kind === 'whitespace' ? tokens.at(-2) : previous;
+            if (beforeIndent === undefined || beforeIndent.kind === 'newline') {
+                let end = index + 1;
+                while (whitespace.test(source.charAt(end))) end++;
+                if (
+                    source.slice(end, end + 3).toLowerCase() === 'end' &&
+                    whitespace.test(source.charAt(end + 3))
+                ) {
+                    end += 3;
+                    while (whitespace.test(source.charAt(end))) end++;
+                }
+                if (source.slice(end, end + 6).toLowerCase() === 'region') {
+                    end += 6;
+                    const next = source.charAt(end);
+                    if (
+                        next === '' ||
+                        whitespace.test(next) ||
+                        lineTerminator.test(next) ||
+                        singleQuote.test(next) ||
+                        doubleQuote.test(next)
+                    ) {
+                        // Group only the header; title/comment validity and
+                        // region nesting belong to a future syntax layer.
+                        tokens.push({
+                            kind: 'directive',
+                            text: source.slice(start, end),
+                            offset: start
+                        });
+                        index = end;
+                        continue;
+                    }
+                }
+            }
             // Commit only to a complete supported date/time shape.
             // Failed candidates consume just '#' before normal fallback resumes.
             kind = 'other';

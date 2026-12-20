@@ -123,6 +123,10 @@ const preservationCases = [
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
     {
+        name: 'region headers and unsupported directive forms',
+        source: '\t#\u00A0rEgIoN \u201C😀 "\u201Dtitle\u201D\r\n#eNd\u2003ReGiOn\u2019comment\u2028#RegionName\n#Region "unfinished\r'
+    },
+    {
         name: 'interpolation',
         source: 'Dim s = $"value: {If(ok, "yes", "no")}"'
     },
@@ -608,10 +612,176 @@ test('time-like contents in strings, comments and directives stay separate', () 
         assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
     }
     assert.deepEqual(tokenize('#Region "12:30"'), [
-        { kind: 'other', text: '#', offset: 0 },
-        { kind: 'word', text: 'Region', offset: 1 },
+        { kind: 'directive', text: '#Region', offset: 0 },
         { kind: 'whitespace', text: ' ', offset: 7 },
         { kind: 'string', text: '"12:30"', offset: 8 }
+    ]);
+});
+
+test('region directive headers retain casing and internal whitespace', () => {
+    for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+        for (const keyword of ['Region', 'region', 'ReGiOn']) {
+            for (const header of [
+                '#' + afterHash + keyword,
+                '#' + afterHash + 'eNd\t\u3000' + keyword
+            ]) {
+                for (const tail of [
+                    '',
+                    ' ',
+                    '\n',
+                    '\u2028',
+                    '"title"',
+                    '\u2019comment'
+                ]) {
+                    assert.deepEqual(tokenize(header + tail), [
+                        { kind: 'directive', text: header, offset: 0 },
+                        ...tokenize(tail).map((token) => ({
+                            ...token,
+                            offset: header.length + token.offset
+                        }))
+                    ]);
+                }
+            }
+        }
+    }
+});
+
+test('region header indentation and separators accept every Zs space and tab', () => {
+    for (const space of [
+        ' ',
+        '\t',
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000'
+    ]) {
+        const header = '#' + space + 'End' + space + 'Region';
+        assert.deepEqual(tokenize(space + header), [
+            { kind: 'whitespace', text: space, offset: 0 },
+            { kind: 'directive', text: header, offset: space.length }
+        ]);
+    }
+});
+
+test('region directives preserve UTF-16 offsets, titles, comments and physical newlines', () => {
+    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+        assert.deepEqual(
+            tokenize('#Region "😀"' + newline + '\t#End Region\u2019x'),
+            [
+                { kind: 'directive', text: '#Region', offset: 0 },
+                { kind: 'whitespace', text: ' ', offset: 7 },
+                { kind: 'string', text: '"😀"', offset: 8 },
+                { kind: 'newline', text: newline, offset: 12 },
+                { kind: 'whitespace', text: '\t', offset: 12 + newline.length },
+                {
+                    kind: 'directive',
+                    text: '#End Region',
+                    offset: 13 + newline.length
+                },
+                {
+                    kind: 'comment',
+                    text: '\u2019x',
+                    offset: 24 + newline.length
+                }
+            ]
+        );
+    }
+});
+
+test('unsupported region header shapes retain hash and component tokens', () => {
+    for (const source of [
+        '#Reg',
+        '#Regions',
+        '#Regioné',
+        '#Region\u0301',
+        '#Region\u200C',
+        '#Region１',
+        '#Region_',
+        '#Region?',
+        '#Region:',
+        '#Region#',
+        '#EndRegion',
+        '#End Reg',
+        '#End Regions',
+        '#End\uFEFFRegion',
+        '#\u200BRegion',
+        '#\u0085Region',
+        '#End\vRegion',
+        '#End\fRegion',
+        '#If DEBUG Then',
+        '#End If',
+        '#Const x = 1',
+        '#ExternalSource("x", 1)'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'other', text: '#', offset: 0 },
+            ...tokenize(source.slice(1)).map((token) => ({
+                ...token,
+                offset: token.offset + 1
+            }))
+        ]);
+    }
+});
+
+test('region headers require physical line starts and remain opaque in strings and comments', () => {
+    for (const prefix of [
+        'x ',
+        ': ',
+        '. ',
+        '!\t',
+        '[名] ',
+        '\uFEFF',
+        '\u200B',
+        '\v'
+    ]) {
+        for (const header of ['#Region', '#End Region']) {
+            const source = prefix + header + ' "title"';
+            assert.ok(
+                tokenize(source).every((token) => token.kind !== 'directive'),
+                source
+            );
+        }
+    }
+    for (const [source, kind] of [
+        ['"#Region"', 'string'],
+        ['\u201C#End Region\u201D', 'string'],
+        ['\'#Region "title"', 'comment'],
+        ['\u2018#End Region', 'comment'],
+        ['REM #Region "title"', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('region header recognition leaves incomplete titles and date and hash suffix rules intact', () => {
+    assert.deepEqual(tokenize('#Region "open\n#End\nRegion'), [
+        { kind: 'directive', text: '#Region', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 7 },
+        { kind: 'string', text: '"open', offset: 8 },
+        { kind: 'newline', text: '\n', offset: 13 },
+        { kind: 'other', text: '#', offset: 14 },
+        { kind: 'word', text: 'End', offset: 15 },
+        { kind: 'newline', text: '\n', offset: 18 },
+        { kind: 'word', text: 'Region', offset: 19 }
+    ]);
+    assert.deepEqual(tokenize('#1/2/2026#\n42#\n#12:30#'), [
+        { kind: 'date', text: '#1/2/2026#', offset: 0 },
+        { kind: 'newline', text: '\n', offset: 10 },
+        { kind: 'number', text: '42#', offset: 11 },
+        { kind: 'newline', text: '\n', offset: 14 },
+        { kind: 'date', text: '#12:30#', offset: 15 }
     ]);
 });
 
