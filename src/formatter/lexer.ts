@@ -74,12 +74,17 @@ export function tokenize(source: string): Token[] {
                 index++;
             }
         } else if (/[0-9]/.test(ch)) {
-            // Keep raw decimal text, including an optional integral suffix.
+            // Keep decimal digits, single separators between digits and an
+            // optional integral suffix exactly as written.
             // Other numeric forms still have only component tokenization.
             kind = 'number';
             do {
                 index++;
-            } while (/[0-9]/.test(source.charAt(index)));
+            } while (
+                /[0-9]/.test(source.charAt(index)) ||
+                (source.charAt(index) === '_' &&
+                    /[0-9]/.test(source.charAt(index + 1)))
+            );
 
             let suffixLength = 0;
             if (/^(US|UI|UL)$/i.test(source.slice(index, index + 2)))

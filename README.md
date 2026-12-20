@@ -32,7 +32,9 @@ Case-insensitive `REM` comments are recognized at the start of a physical line, 
 
 Consecutive ASCII decimal digits are grouped into `number` tokens, retaining leading zeros and exact text without numeric conversion or range validation. Decimal tokens also include an immediately attached integral suffix: case-insensitive `S`, `I`, `L`, `US`, `UI`, `UL`, or `%`/`&`, following the [VB integer literal grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/lexical-grammar). Suffix recognition requires EOF, ASCII space/tab/CR/LF, or supported punctuation (`(`, `)`, `,`, `.`, `:`, `+`, `-`, `*`, `/`, `\`, `^`, `=`, `<`, `>`, apostrophe or double quote) after the suffix. Other suffix boundaries conservatively retain component tokens; for example, `42ULong` remains `42` and `ULong`. An attached `34&` is one number token; `34 & 2` retains a separate `&` operator. Signs remain separate, and digits inside recognized identifiers, strings and comments keep their existing token boundaries.
 
-Numeric support is incomplete: non-integral suffixes (`D`, `F`, `R`, `@`, `!`, `#`), fractions, exponents, digit separators, base prefixes and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
+Decimal integer tokens also retain single underscores between ASCII digits, such as `001_234` and `1_000_000UL`, matching the common grouped form in Microsoft's [digit-separator examples](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/data-types/ushort-data-type). Group sizes are unrestricted. Leading, trailing, repeated and suffix-adjacent underscores are outside this supported subset and retain component tokenization: `_123` is a word, `12__345` is `12` plus `__345`, and `1_234_` is `1_234` plus `_`. Recognition never crosses whitespace or a newline.
+
+Numeric support is incomplete: non-integral suffixes (`D`, `F`, `R`, `@`, `!`, `#`), fractions, exponents, repeated separators, base prefixes and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
 
 This is a foundation for adding safe formatting rules in small slices, not a working production formatter. No runtime npm dependencies. Development dependencies are pinned by the tracked package-lock.json. The extension identifier is `basicnullification.vbnet-formatter`.
 
@@ -52,4 +54,4 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 ## Next step
 
-Complete the host smoke tests and extend decimal integers to digit separators as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
+Complete the host smoke tests and take hexadecimal integer tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.

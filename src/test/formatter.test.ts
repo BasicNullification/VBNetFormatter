@@ -39,6 +39,10 @@ const preservationCases = [
         source: 'Dim n = -00042uL\r\nDim m = 12% : Dim k = 34&\nREM 99US\r'
     },
     {
+        name: 'decimal digit separators and incomplete groups',
+        source: 'Dim n = -001_000_000uL\r\nDim m = 12_\nREM 9_000\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -360,7 +364,7 @@ test('only ASCII decimal digits are recognized in this slice', () => {
 });
 
 test('unsupported numeric forms retain separate components', () => {
-    assert.deepEqual(tokenize('12.5 1E3 42FD 1_000 &HFF'), [
+    assert.deepEqual(tokenize('12.5 1E3 42FD 1_bad &HFF'), [
         { kind: 'number', text: '12', offset: 0 },
         { kind: 'other', text: '.', offset: 2 },
         { kind: 'number', text: '5', offset: 3 },
@@ -372,7 +376,7 @@ test('unsupported numeric forms retain separate components', () => {
         { kind: 'word', text: 'FD', offset: 11 },
         { kind: 'whitespace', text: ' ', offset: 13 },
         { kind: 'number', text: '1', offset: 14 },
-        { kind: 'word', text: '_000', offset: 15 },
+        { kind: 'word', text: '_bad', offset: 15 },
         { kind: 'whitespace', text: ' ', offset: 19 },
         { kind: 'other', text: '&', offset: 20 },
         { kind: 'word', text: 'HFF', offset: 21 }
@@ -509,4 +513,96 @@ test('whitespace separates suffix-like words and concatenation operators', () =>
         { kind: 'whitespace', text: ' ', offset: 7 },
         { kind: 'number', text: '2', offset: 8 }
     ]);
+});
+
+test('single decimal separators preserve grouping and leading zeros', () => {
+    for (const source of [
+        '1_000',
+        '1_000_000',
+        '0_0',
+        '000_042',
+        '1_2_3_4',
+        '9_007_199_254_740_993',
+        `1${'_234'.repeat(1000)}`
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('grouped decimal integers include supported integral suffixes', () => {
+    for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
+        const source = `001_234${suffix}`;
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('unsupported separator placements retain component tokens', () => {
+    assert.deepEqual(tokenize('_123'), [
+        { kind: 'word', text: '_123', offset: 0 }
+    ]);
+    for (const [source, prefix, tail] of [
+        ['12_', '12', '_'],
+        ['12__345', '12', '__345'],
+        ['12_UL', '12', '_UL'],
+        ['12_abc', '12', '_abc'],
+        ['12_３', '12', '_３'],
+        ['1_234_', '1_234', '_'],
+        ['1_234__5', '1_234', '__5']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: prefix, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: prefix.length + token.offset
+            }))
+        ]);
+    }
+});
+
+test('grouped integers preserve suffix boundary exclusions', () => {
+    assert.deepEqual(tokenize('1_234ULong'), [
+        { kind: 'number', text: '1_234', offset: 0 },
+        { kind: 'word', text: 'ULong', offset: 5 }
+    ]);
+    assert.deepEqual(tokenize('1_234UL_5'), [
+        { kind: 'number', text: '1_234', offset: 0 },
+        { kind: 'word', text: 'UL_5', offset: 5 }
+    ]);
+});
+
+test('decimal separators do not consume whitespace, newlines or comments', () => {
+    assert.deepEqual(tokenize('"😀" -1_000UL\r\n2_\n3_4\'5_6'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '1_000UL', offset: 6 },
+        { kind: 'newline', text: '\r\n', offset: 13 },
+        { kind: 'number', text: '2', offset: 15 },
+        { kind: 'word', text: '_', offset: 16 },
+        { kind: 'newline', text: '\n', offset: 17 },
+        { kind: 'number', text: '3_4', offset: 18 },
+        { kind: 'comment', text: "'5_6", offset: 21 }
+    ]);
+    assert.deepEqual(tokenize('1_ 2'), [
+        { kind: 'number', text: '1', offset: 0 },
+        { kind: 'word', text: '_', offset: 1 },
+        { kind: 'whitespace', text: ' ', offset: 2 },
+        { kind: 'number', text: '2', offset: 3 }
+    ]);
+});
+
+test('grouped digits in identifiers, strings and comments remain opaque', () => {
+    for (const [source, kind] of [
+        ['value1_000', 'word'],
+        ['[value1_000]', 'bracketedIdentifier'],
+        ['"1_000"', 'string'],
+        ["' 1_000", 'comment'],
+        ['REM 1_000', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
 });
