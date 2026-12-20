@@ -144,15 +144,24 @@ export function tokenize(source: string): Token[] {
             }
 
             let suffixLength = 0;
-            if (/^(US|UI|UL)$/i.test(source.slice(index, index + 2)))
+            if (!prefixed && /^[DFR@!#]$/i.test(source.charAt(index)))
+                suffixLength = 1;
+            else if (
+                !fractional &&
+                !exponent &&
+                /^(US|UI|UL)$/i.test(source.slice(index, index + 2))
+            )
                 suffixLength = 2;
-            else if (/^[SIL%&]$/i.test(source.charAt(index))) suffixLength = 1;
+            else if (
+                !fractional &&
+                !exponent &&
+                /^[SIL%&]$/i.test(source.charAt(index))
+            )
+                suffixLength = 1;
             const afterSuffix = source.charAt(index + suffixLength);
             // Require a supported boundary rather than consuming a prefix of
             // an identifier, malformed suffix or unsupported Unicode text.
             if (
-                !fractional &&
-                !exponent &&
                 suffixLength > 0 &&
                 (afterSuffix === '' ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))

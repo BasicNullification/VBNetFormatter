@@ -63,6 +63,10 @@ const preservationCases = [
         source: 'Dim x = -001_234.50e-0_2\r\nDim y = .5E+1\nDim z = 1e+\r'
     },
     {
+        name: 'floating-point suffixes',
+        source: 'Dim x = -001_234.50e-0_2f\r\nDim y = .5@\nDim z = 42#\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -480,12 +484,6 @@ test('suffix-like prefixes and unsupported suffixes keep separate tokens', () =>
         'S%',
         '%I',
         '&2',
-        'D',
-        'F',
-        'R',
-        '@',
-        '!',
-        '#',
         '$'
     ]) {
         assert.deepEqual(tokenize(`42${tail}`), [
@@ -992,23 +990,8 @@ test('trailing dots and member access retain their existing boundaries', () => {
     }
 });
 
-test('fractions leave all suffixes as separate components', () => {
-    for (const tail of [
-        'S',
-        'I',
-        'L',
-        'US',
-        'UI',
-        'UL',
-        '%',
-        '&',
-        'D',
-        'F',
-        'R',
-        '@',
-        '!',
-        '#'
-    ]) {
+test('fractions leave integral suffixes as separate components', () => {
+    for (const tail of ['S', 'I', 'L', 'US', 'UI', 'UL', '%', '&']) {
         assert.deepEqual(tokenize(`1.25${tail}`), [
             { kind: 'number', text: '1.25', offset: 0 },
             ...tokenize(tail).map((token) => ({
@@ -1060,6 +1043,147 @@ test('fractional tokens stop before line endings and comments remain opaque', ()
     ] as const) {
         assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
     }
+});
+
+test('floating-point suffixes preserve decimal forms and casing', () => {
+    for (const mantissa of [
+        '00042',
+        '1_234',
+        '001.250_0',
+        '.5',
+        '1e3',
+        '.5E-0_2',
+        '123456789012345678901234567890.0000000000000000001E+999'
+    ]) {
+        for (const suffix of ['D', 'd', 'F', 'f', 'R', 'r', '@', '!', '#']) {
+            const source = mantissa + suffix;
+            assert.deepEqual(tokenize(source), [
+                { kind: 'number', text: source, offset: 0 }
+            ]);
+        }
+    }
+});
+
+test('floating-point suffixes use supported punctuation and whitespace boundaries', () => {
+    for (const suffix of ['D', 'F', 'R', '@', '!', '#']) {
+        for (const boundary of [
+            ' ',
+            '\t',
+            '\r',
+            '\n',
+            '\r\n',
+            '(',
+            ')',
+            ',',
+            '.',
+            ':',
+            '+',
+            '-',
+            '*',
+            '/',
+            '\\',
+            '^',
+            '=',
+            '<',
+            '>',
+            "'comment",
+            '"text"'
+        ]) {
+            const number = `1.25e-2${suffix}`;
+            assert.deepEqual(tokenize(number + boundary), [
+                { kind: 'number', text: number, offset: 0 },
+                ...tokenize(boundary).map((token) => ({
+                    ...token,
+                    offset: number.length + token.offset
+                }))
+            ]);
+        }
+    }
+});
+
+test('floating-point suffix prefixes retain unsupported tails separately', () => {
+    for (const mantissa of ['42', '1.25', '.5E+2']) {
+        for (const tail of [
+            'FD',
+            'RR',
+            'Double',
+            'F2',
+            'D_name',
+            'Fé',
+            'R\u0301',
+            'D１',
+            'F\u00A0',
+            '@D',
+            '!member',
+            '##',
+            '#?',
+            'D$',
+            '_F',
+            '__2F'
+        ]) {
+            assert.deepEqual(tokenize(mantissa + tail), [
+                { kind: 'number', text: mantissa, offset: 0 },
+                ...tokenize(tail).map((token) => ({
+                    ...token,
+                    offset: mantissa.length + token.offset
+                }))
+            ]);
+        }
+    }
+});
+
+test('floating-point suffixes do not attach to base-prefixed numbers', () => {
+    for (const prefix of ['&B10', '&O07', '&H10']) {
+        for (const suffix of ['R', 'r', '@', '!', '#']) {
+            assert.deepEqual(tokenize(prefix + suffix), [
+                { kind: 'number', text: prefix, offset: 0 },
+                ...tokenize(suffix).map((token) => ({
+                    ...token,
+                    offset: prefix.length + token.offset
+                }))
+            ]);
+        }
+    }
+    for (const source of ['&H10D', '&H10F']) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+    for (const source of ['&B10D', '&B10F', '&O07D', '&O07F']) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source.slice(0, -1), offset: 0 },
+            { kind: 'word', text: source.slice(-1), offset: source.length - 1 }
+        ]);
+    }
+});
+
+test('floating-point suffixes preserve signs, UTF-16 offsets and newline recovery', () => {
+    assert.deepEqual(tokenize('"😀" -1.25e-2f\r\n+.5@'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '1.25e-2f', offset: 6 },
+        { kind: 'newline', text: '\r\n', offset: 14 },
+        { kind: 'other', text: '+', offset: 16 },
+        { kind: 'number', text: '.5@', offset: 17 }
+    ]);
+});
+
+test('floating-point suffix-like text stays opaque or separated by whitespace', () => {
+    assert.deepEqual(tokenize('n42F [x42D] "42#" REM .5!'), [
+        { kind: 'word', text: 'n42F', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'bracketedIdentifier', text: '[x42D]', offset: 5 },
+        { kind: 'whitespace', text: ' ', offset: 11 },
+        { kind: 'string', text: '"42#"', offset: 12 },
+        { kind: 'whitespace', text: ' ', offset: 17 },
+        { kind: 'comment', text: 'REM .5!', offset: 18 }
+    ]);
+    assert.deepEqual(tokenize('42 F'), [
+        { kind: 'number', text: '42', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 2 },
+        { kind: 'word', text: 'F', offset: 3 }
+    ]);
 });
 
 test('decimal exponents preserve spelling, signs, zeros and digit separators', () => {
@@ -1114,13 +1238,7 @@ test('exponent tokens leave unsupported tails and suffixes separate', () => {
         'UI',
         'UL',
         '%',
-        '&',
-        'D',
-        'F',
-        'R',
-        '@',
-        '!',
-        '#'
+        '&'
     ]) {
         assert.deepEqual(tokenize(`1e2${tail}`), [
             { kind: 'number', text: '1e2', offset: 0 },
