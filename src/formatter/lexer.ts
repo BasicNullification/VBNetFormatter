@@ -5,6 +5,7 @@ export type TokenKind =
     | 'newline'
     | 'string'
     | 'comment'
+    | 'bracketedIdentifier'
     | 'word'
     | 'other';
 
@@ -51,6 +52,24 @@ export function tokenize(source: string): Token[] {
                     index++;
                     if (source.charAt(index) !== '"') break;
                 }
+                index++;
+            }
+        } else if (ch === '[') {
+            // Recognize only complete ASCII identifier names for now. Failed
+            // candidates leave '[' as punctuation and use the usual fallback.
+            let end = index + 1;
+            const first = source.charAt(end);
+            if (/[A-Za-z_]/.test(first)) {
+                end++;
+                while (/[A-Za-z0-9_]/.test(source.charAt(end))) end++;
+            }
+            const hasName =
+                end > index + 1 && (first !== '_' || end > index + 2);
+            if (hasName && source.charAt(end) === ']') {
+                kind = 'bracketedIdentifier';
+                index = end + 1;
+            } else {
+                kind = 'other';
                 index++;
             }
         } else if (/[A-Za-z_]/.test(ch)) {

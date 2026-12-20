@@ -135,3 +135,68 @@ test('formatting is idempotent', () => {
         formatDocument(source)
     );
 });
+
+test('complete ASCII bracketed identifiers are distinct from words', () => {
+    assert.deepEqual(tokenize('[Class].[_value2]([x])'), [
+        { kind: 'bracketedIdentifier', text: '[Class]', offset: 0 },
+        { kind: 'other', text: '.', offset: 7 },
+        { kind: 'bracketedIdentifier', text: '[_value2]', offset: 8 },
+        { kind: 'other', text: '(', offset: 17 },
+        { kind: 'bracketedIdentifier', text: '[x]', offset: 18 },
+        { kind: 'other', text: ')', offset: 21 }
+    ]);
+    for (const source of ['[class]', '[A1_]', '[_1]', '[__]']) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'bracketedIdentifier', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('brackets in strings and apostrophe comments remain opaque', () => {
+    assert.deepEqual(tokenize('"[Class]" \' [Sub]'), [
+        { kind: 'string', text: '"[Class]"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 9 },
+        { kind: 'comment', text: "' [Sub]", offset: 10 }
+    ]);
+});
+
+test('malformed and unsupported bracketed names retain fallback tokens', () => {
+    for (const source of [
+        '[',
+        '[]',
+        '[_]',
+        '[1name]',
+        '[two words]',
+        '[name$]',
+        '[café]',
+        '[日本語]',
+        '[unfinished',
+        '[name\r\n]'
+    ]) {
+        // Compare with the preexisting word/punctuation rules: replacing the
+        // opening bracket cannot affect how the rest of the input is scanned.
+        const fallback = tokenize(`?${source.slice(1)}`);
+        assert.deepEqual(tokenize(source), [
+            { kind: 'other', text: '[', offset: 0 },
+            ...fallback.slice(1)
+        ]);
+    }
+});
+
+test('an incomplete bracketed name does not consume the next line', () => {
+    assert.deepEqual(tokenize('[Open\r\n[Next]'), [
+        { kind: 'other', text: '[', offset: 0 },
+        { kind: 'word', text: 'Open', offset: 1 },
+        { kind: 'newline', text: '\r\n', offset: 5 },
+        { kind: 'bracketedIdentifier', text: '[Next]', offset: 7 }
+    ]);
+});
+
+test('adjacent brackets and following comments keep their boundaries', () => {
+    assert.deepEqual(tokenize("[[Class]]'[Sub]"), [
+        { kind: 'other', text: '[', offset: 0 },
+        { kind: 'bracketedIdentifier', text: '[Class]', offset: 1 },
+        { kind: 'other', text: ']', offset: 8 },
+        { kind: 'comment', text: "'[Sub]", offset: 9 }
+    ]);
+});
