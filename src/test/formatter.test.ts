@@ -21,6 +21,10 @@ const preservationCases = [
         source: '[Class] = 1 : REM "comment"'
     },
     {
+        name: 'REM comments and newline recovery',
+        source: '\tReM 😀 "text" [Class] : _\r\nDim x = 1 REM trailing\rREM\n'
+    },
+    {
         name: 'numeric and date literals',
         source: 'Dim n = &HFFUL : Dim d = #12/19/2026#'
     },
@@ -198,5 +202,83 @@ test('adjacent brackets and following comments keep their boundaries', () => {
         { kind: 'bracketedIdentifier', text: '[Class]', offset: 1 },
         { kind: 'other', text: ']', offset: 8 },
         { kind: 'comment', text: "'[Sub]", offset: 9 }
+    ]);
+});
+
+test('REM comments preserve casing and opaque contents through end of line', () => {
+    for (const source of [
+        'REM',
+        'rem comment',
+        'ReM\t"quotes" \' apostrophe [Class] : REM 😀 _'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'comment', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('REM comments follow indentation, statement separators and code', () => {
+    for (const prefix of ['  ', '\t', ':', 'label: ', 'x = 1 ', 'x = 1:\t']) {
+        const source = `${prefix}REM comment`;
+        const tokens = tokenize(source);
+        assert.deepEqual(tokens.at(-1), {
+            kind: 'comment',
+            text: 'REM comment',
+            offset: prefix.length
+        });
+        assert.deepEqual(tokens.slice(0, -1), tokenize(prefix));
+        assert.equal(tokens.map((token) => token.text).join(''), source);
+    }
+});
+
+test('REM comments stop before CRLF, CR and LF even after continuation text', () => {
+    for (const eol of ['\r\n', '\r', '\n']) {
+        for (const comment of ['REM', 'REM comment _']) {
+            assert.deepEqual(tokenize(`${comment}${eol}Next`), [
+                { kind: 'comment', text: comment, offset: 0 },
+                { kind: 'newline', text: eol, offset: comment.length },
+                {
+                    kind: 'word',
+                    text: 'Next',
+                    offset: comment.length + eol.length
+                }
+            ]);
+        }
+    }
+});
+
+test('REM-like names and unsupported boundaries do not start comments', () => {
+    for (const source of [
+        'Remember value',
+        'REM1 value',
+        'REM_name value',
+        '_REM value',
+        'REMé value',
+        'éREM value',
+        'REM$ value',
+        'REM: value',
+        'REM"value"',
+        'REM\u00A0value',
+        'obj.Rem value',
+        'obj. Rem value',
+        'obj!Rem value',
+        'obj!\tRem value',
+        '[Rem] value'
+    ]) {
+        assert.equal(
+            tokenize(source).some((token) => token.kind === 'comment'),
+            false,
+            source
+        );
+    }
+});
+
+test('REM inside strings, bracketed names and apostrophe comments stays opaque', () => {
+    assert.deepEqual(tokenize('"REM text" [Rem] \' REM more'), [
+        { kind: 'string', text: '"REM text"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 10 },
+        { kind: 'bracketedIdentifier', text: '[Rem]', offset: 11 },
+        { kind: 'whitespace', text: ' ', offset: 16 },
+        { kind: 'comment', text: "' REM more", offset: 17 }
     ]);
 });

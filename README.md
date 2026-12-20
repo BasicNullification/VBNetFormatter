@@ -24,9 +24,11 @@ Open the .slnx file in Visual Studio for project navigation and npm-driven build
 
 ## Current behavior
 
-The provider registers for the vb language identifier and deliberately returns no edits. The standalone engine is a no-op, and the tokenizer preserves raw source. Complete ASCII bracketed identifiers such as `[Class]` and `[_value2]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed, incomplete and non-ASCII bracketed names retain the existing word/punctuation tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals, interpolation, REM comments or Unicode identifiers).
+The provider registers for the vb language identifier and deliberately returns no edits. The standalone engine is a no-op, and the tokenizer preserves raw source. Complete ASCII bracketed identifiers such as `[Class]` and `[_value2]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed, incomplete and non-ASCII bracketed names retain the existing word/punctuation tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals, interpolation or Unicode identifiers).
 
 Bracketed-name recognition follows the ASCII subset of the [VB lexical grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/lexical-grammar): a letter followed by letters, digits or underscores, or a leading underscore followed by at least one such character. It does not validate declarations or surrounding syntax, and does not treat doubled closing brackets as an escape sequence.
+
+Case-insensitive `REM` comments are recognized at the start of a physical line, after `:`, or after spaces/tabs following code. The keyword must be followed by a space, tab, newline or end of input. The comment token includes the keyword and all remaining text before CR/LF; `_` does not continue it onto the next line. This supports the standalone and trailing forms in Microsoft's [REM documentation](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/rem-statement). Member access through `.` or `!` (including intervening spaces/tabs), bracketed names, strings and apostrophe comments are excluded. Non-ASCII separators, a leading BOM before REM, and XML/interpolation contexts are not recognized by this rule.
 
 This is a foundation for adding safe formatting rules in small slices, not a working production formatter. No runtime npm dependencies. Development dependencies are pinned by the tracked package-lock.json. The extension identifier is `basicnullification.vbnet-formatter`.
 
@@ -46,4 +48,4 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 ## Next step
 
-Complete the host smoke tests and take REM comment recognition as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
+Complete the host smoke tests and take numeric literal tokenization as the next tokenizer slice, starting with decimal integers. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.

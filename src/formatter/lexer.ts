@@ -79,6 +79,32 @@ export function tokenize(source: string): Token[] {
                 /[A-Za-z0-9_]/.test(source.charAt(index))
             )
                 index++;
+
+            // Limit REM recognition to unambiguous ASCII-separated forms.
+            // A spaced member access (obj. Rem) must not become a comment.
+            const previous = tokens.at(-1);
+            const beforeWhitespace =
+                previous?.kind === 'whitespace' ? tokens.at(-2) : previous;
+            const separated =
+                previous === undefined ||
+                previous.kind === 'newline' ||
+                previous.kind === 'whitespace' ||
+                previous.text === ':';
+            const next = source.charAt(index);
+            if (
+                source.slice(start, index).toLowerCase() === 'rem' &&
+                separated &&
+                beforeWhitespace?.text !== '.' &&
+                beforeWhitespace?.text !== '!' &&
+                (next === '' || /[ \t\r\n]/.test(next))
+            ) {
+                kind = 'comment';
+                while (
+                    index < source.length &&
+                    !/[\r\n]/.test(source.charAt(index))
+                )
+                    index++;
+            }
         } else {
             kind = 'other';
             index++;
