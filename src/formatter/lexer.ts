@@ -3,6 +3,7 @@
 export type TokenKind =
     | 'whitespace'
     | 'newline'
+    | 'lineContinuation'
     | 'string'
     | 'character'
     | 'date'
@@ -283,9 +284,22 @@ export function tokenize(source: string): Token[] {
                 index += character.length;
             }
 
+            const previous = tokens.at(-1);
+            // Keep the required preceding whitespace and physical newline as
+            // separate tokens; include only '_' and its trailing whitespace.
+            if (
+                source.slice(start, index) === '_' &&
+                previous?.kind === 'whitespace'
+            ) {
+                let end = index;
+                while (whitespace.test(source.charAt(end))) end++;
+                if (lineTerminator.test(source.charAt(end))) {
+                    kind = 'lineContinuation';
+                    index = end;
+                }
+            }
             // Limit REM recognition to unambiguous whitespace-separated forms.
             // A spaced member access (obj. Rem) must not become a comment.
-            const previous = tokens.at(-1);
             const beforeWhitespace =
                 previous?.kind === 'whitespace' ? tokens.at(-2) : previous;
             const separated =

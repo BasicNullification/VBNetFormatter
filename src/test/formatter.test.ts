@@ -14,6 +14,10 @@ const preservationCases = [
     },
     { name: 'whitespace and blank lines', source: ' \t\r\n\n\t ' },
     {
+        name: 'explicit continuations and unsupported tails',
+        source: "Dim x = 1 + _\r\n\t2 +\u00A0_\u2003\u2028 3\nDim y = _\rDim z = _ ' later\n"
+    },
+    {
         name: 'Unicode line terminators and recovery',
         source: 'Dim x = 1F\u2028REM text _\u2029"open\u2028Dim [名] = "a"c\r\n'
     },
@@ -1456,6 +1460,149 @@ test('unsupported newline-like controls do not end strings or comments', () => {
             ]);
         }
     }
+});
+
+test('explicit continuation tokens preserve trailing whitespace and every newline', () => {
+    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+        for (const padding of ['', ' ', '\t', ' \u2003\t\u3000']) {
+            assert.deepEqual(tokenize('x _' + padding + newline + 'Next'), [
+                { kind: 'word', text: 'x', offset: 0 },
+                { kind: 'whitespace', text: ' ', offset: 1 },
+                { kind: 'lineContinuation', text: '_' + padding, offset: 2 },
+                { kind: 'newline', text: newline, offset: 3 + padding.length },
+                {
+                    kind: 'word',
+                    text: 'Next',
+                    offset: 3 + padding.length + newline.length
+                }
+            ]);
+        }
+    }
+});
+
+test('explicit continuation separation accepts all Zs spaces and tabs', () => {
+    for (const space of [
+        ' ',
+        '\t',
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000'
+    ]) {
+        assert.deepEqual(tokenize(space + '_' + space + '\n'), [
+            { kind: 'whitespace', text: space, offset: 0 },
+            {
+                kind: 'lineContinuation',
+                text: '_' + space,
+                offset: space.length
+            },
+            { kind: 'newline', text: '\n', offset: 2 * space.length + 1 }
+        ]);
+    }
+});
+
+test('explicit continuation offsets retain supplementary text and repeated physical lines', () => {
+    assert.deepEqual(tokenize('"😀" _\t\r\n _\u2003\u2028名'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'lineContinuation', text: '_\t', offset: 5 },
+        { kind: 'newline', text: '\r\n', offset: 7 },
+        { kind: 'whitespace', text: ' ', offset: 9 },
+        { kind: 'lineContinuation', text: '_\u2003', offset: 10 },
+        { kind: 'newline', text: '\u2028', offset: 12 },
+        { kind: 'word', text: '名', offset: 13 }
+    ]);
+});
+
+test('incomplete or unsupported continuations retain ordinary word tokens', () => {
+    for (const source of [
+        '_\n',
+        'x_\n',
+        'x._\n',
+        ' _',
+        ' _ \t',
+        ' __\n',
+        ' _name\n',
+        ' _２\n',
+        ' _\u0301\n',
+        ' _\u200C\n',
+        ' _ +\n',
+        ' _ :\n',
+        " _ ' comment\n",
+        ' _\u2018comment\n',
+        ' _\u2019comment\n',
+        ' _ REM comment\n',
+        '\uFEFF_\n',
+        '\u200B_\n',
+        '\v_\n',
+        '\f_\n',
+        '\u0085_\n',
+        ' _\uFEFF\n',
+        ' _\u0085\n',
+        ' _\v\n',
+        ' _\f\n',
+        ' ‿\n'
+    ]) {
+        const tokens = tokenize(source);
+        assert.ok(
+            tokens.every((token) => token.kind !== 'lineContinuation'),
+            source
+        );
+        assert.equal(tokens.map((token) => token.text).join(''), source);
+    }
+    assert.deepEqual(tokenize(' _ \t'), [
+        { kind: 'whitespace', text: ' ', offset: 0 },
+        { kind: 'word', text: '_', offset: 1 },
+        { kind: 'whitespace', text: ' \t', offset: 2 }
+    ]);
+});
+
+test('continuation-like text remains opaque inside literals and comments', () => {
+    for (const [source, kind] of [
+        ['" _ "', 'string'],
+        ['\u201C _ \u201D', 'string'],
+        ['"_"c', 'character'],
+        ['[_name]', 'bracketedIdentifier'],
+        ["' _ \t", 'comment'],
+        ['\u2018 _', 'comment'],
+        ['\u2019 _', 'comment'],
+        ['REM _', 'comment'],
+        ['"open _', 'string']
+    ] as const) {
+        assert.deepEqual(tokenize(source + '\nNext'), [
+            { kind, text: source, offset: 0 },
+            { kind: 'newline', text: '\n', offset: source.length },
+            { kind: 'word', text: 'Next', offset: source.length + 1 }
+        ]);
+    }
+});
+
+test('continuations preserve literal suffixes and next-line REM recognition', () => {
+    for (const literal of ['42UL', '&HFFS', '.5F', '"a"c', '#1/2/2026#']) {
+        const source = literal + ' _\nREM text';
+        assert.deepEqual(tokenize(source), [
+            ...tokenize(literal),
+            { kind: 'whitespace', text: ' ', offset: literal.length },
+            { kind: 'lineContinuation', text: '_', offset: literal.length + 1 },
+            { kind: 'newline', text: '\n', offset: literal.length + 2 },
+            { kind: 'comment', text: 'REM text', offset: literal.length + 3 }
+        ]);
+    }
+    assert.ok(
+        tokenize('x +\ny').every((token) => token.kind !== 'lineContinuation')
+    );
 });
 
 test('tokenization preserves every source code unit and offset', () => {
