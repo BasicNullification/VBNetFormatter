@@ -81,11 +81,11 @@ export function tokenize(source: string): Token[] {
                 index++;
             }
         } else if (ch === '#') {
-            // Commit only to a complete supported ASCII date/time shape.
+            // Commit only to a complete supported date/time shape.
             // Failed candidates consume just '#' before normal fallback resumes.
             kind = 'other';
             let end = index + 1;
-            while (/[ \t]/.test(source.charAt(end))) end++;
+            while (whitespace.test(source.charAt(end))) end++;
             const contentStart = end;
             let separator = '';
             let complete = true;
@@ -109,7 +109,7 @@ export function tokenize(source: string): Token[] {
                 }
             }
             const dateEnd = end;
-            while (/[ \t]/.test(source.charAt(end))) end++;
+            while (whitespace.test(source.charAt(end))) end++;
             if (!complete || source.charAt(end) !== '#') {
                 // A complete date needs whitespace before its time component.
                 // Otherwise retry from the beginning as a time-only literal.
@@ -128,11 +128,11 @@ export function tokenize(source: string): Token[] {
                     if (component === 2 || source.charAt(end) !== ':') break;
                     end++;
                 }
-                while (/[ \t]/.test(source.charAt(end))) end++;
+                while (whitespace.test(source.charAt(end))) end++;
                 const hasAmPm = /^(AM|PM)$/i.test(source.slice(end, end + 2));
                 if (hasAmPm) end += 2;
                 complete = complete && (components > 1 || hasAmPm);
-                while (/[ \t]/.test(source.charAt(end))) end++;
+                while (whitespace.test(source.charAt(end))) end++;
             }
             if (complete && source.charAt(end) === '#') {
                 kind = 'date';

@@ -59,6 +59,10 @@ const preservationCases = [
         source: 'Dim d = # 01-02-2026\t03:04:05 pM #\r\nDim e = #1/2/2026 1AM#\nDim x = #1/2/2026 12:\r'
     },
     {
+        name: 'Unicode spaces inside date and time literals',
+        source: 'Dim d = #\u00A001/02/2026\u200312:30\u202FpM\u3000#\r\nDim t = #1\u1680AM#\u2028Dim x = #12:\u200330#\r'
+    },
+    {
         name: 'decimal integers with signs and leading zeros',
         source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n'
     },
@@ -391,8 +395,6 @@ test('unsupported date shapes keep the opening hash and fallback components', ()
         '#1_0/2/2026#',
         '#+1/2/2026#',
         '#１/2/2026#',
-        '#\u00A01/2/2026#',
-        '#1/2/2026\u00A0#',
         '#1.2.2026#',
         '#January 2, 2026#',
         '#1/2/2026text#'
@@ -502,8 +504,6 @@ test('incomplete and unsupported time shapes retain fallback components', () => 
         '#12:30: 45#',
         '#1_2:30#',
         '#１２:30#',
-        '#12:30\u00A0PM#',
-        '#\u00A012:30#',
         '#12:30.5#',
         '#12:30Z#',
         '#+12:30#'
@@ -621,7 +621,6 @@ test('combined literals retain date/time spelling and separator whitespace', () 
 test('combined literals require complete supported date and time components', () => {
     for (const source of [
         '#1/2/2026T12:30#',
-        '#1/2/2026\u00A012:30#',
         '#1/2/2026 12#',
         '#1/2/2026 12:#',
         '#1/2/2026 12:30:#',
@@ -638,7 +637,6 @@ test('combined literals require complete supported date and time components', ()
         '#1/2/2026 １２:30#',
         '#1/2/2026 12 :30#',
         '#1/2/2026 12: 30#',
-        '#1/2/2026 12:30\u00A0PM#',
         '#1/2/2026 12:30 1/2/2026#',
         '#12:30 1/2/2026#'
     ]) {
@@ -1234,14 +1232,121 @@ test('excluded controls and Unicode identifier continuations do not become suffi
     }
 });
 
-test('Unicode suffix boundary support does not extend date padding or bracketed names', () => {
-    for (const source of [
-        '#\u00A01/2/2026#',
-        '#1/2/2026\u200312:30#',
-        '#1\u3000PM#'
+test('date and time literals accept Zs spaces at every whitespace position', () => {
+    for (const space of [
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000',
+        ' \u2003\t\u00A0 '
     ]) {
-        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+        for (const content of [
+            '01/02/2026',
+            '01-02-2026',
+            '12:30',
+            `01:02:03${space}pM`,
+            `1${space}AM`,
+            `01/02/2026${space}12:30`,
+            `01-02-2026${space}01:02:03${space}aM`,
+            `1/2/2026${space}1${space}PM`
+        ]) {
+            const source = `#${space}${content}${space}#`;
+            assert.deepEqual(tokenize(source), [
+                { kind: 'date', text: source, offset: 0 }
+            ]);
+        }
     }
+});
+
+test('Unicode date padding preserves UTF-16 offsets and adjacent tokens', () => {
+    assert.deepEqual(
+        tokenize('"😀"#\u00A01\u2003PM\u3000#名\r\n#12:30\u202F#'),
+        [
+            { kind: 'string', text: '"😀"', offset: 0 },
+            { kind: 'date', text: '#\u00A01\u2003PM\u3000#', offset: 4 },
+            { kind: 'word', text: '名', offset: 12 },
+            { kind: 'newline', text: '\r\n', offset: 13 },
+            { kind: 'date', text: '#12:30\u202F#', offset: 15 }
+        ]
+    );
+});
+
+test('date whitespace excludes controls, formatting characters and line terminators', () => {
+    for (const separator of [
+        '\uFEFF',
+        '\u200B',
+        '\u0085',
+        '\v',
+        '\f',
+        '\r',
+        '\n',
+        '\r\n',
+        '\u2028',
+        '\u2029'
+    ]) {
+        for (const content of [
+            `${separator}1/2/2026`,
+            `1/2/2026${separator}`,
+            `1/2/2026${separator}12:30`,
+            `12:30${separator}PM`,
+            `1${separator}AM`,
+            `12:30${separator}`
+        ]) {
+            const source = `#\u00A0${content}\u2003#`;
+            assert.deepEqual(tokenize(source), [
+                { kind: 'other', text: '#', offset: 0 },
+                ...tokenize(source.slice(1)).map((token) => ({
+                    ...token,
+                    offset: token.offset + 1
+                }))
+            ]);
+            assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+        }
+    }
+});
+
+test('Unicode date whitespace does not permit spacing around component punctuation', () => {
+    for (const content of [
+        '1\u00A0/2/2026',
+        '1/\u20032/2026',
+        '1/2\u3000/2026',
+        '1-2-\u202F2026',
+        '12\u00A0:30',
+        '12:\u200330',
+        '12:30\u3000:45',
+        '12:30:\u202F45',
+        '1\u00A0A\u2003M',
+        '1/2/2026\u00A012:\u200330'
+    ]) {
+        assert.ok(
+            tokenize(`#${content}#`).every((token) => token.kind !== 'date')
+        );
+    }
+});
+
+test('Unicode date contents stay opaque in strings and comments', () => {
+    for (const [source, kind] of [
+        ['"#\u00A01/2/2026\u200312:30\u3000#"', 'string'],
+        ["'#1\u00A0PM#", 'comment'],
+        ['REM\u2003#\u300012:30\u202F#', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('Unicode spaces inside literals do not extend bracketed names', () => {
     assert.deepEqual(tokenize('[名\u00A0]'), [
         { kind: 'other', text: '[', offset: 0 },
         { kind: 'word', text: '名', offset: 1 },
