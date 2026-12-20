@@ -18,6 +18,9 @@ export interface Token {
     readonly offset: number;
 }
 
+const wordStart = /[\p{L}\p{Nl}\p{Pc}]/u;
+const wordPart = /[\p{L}\p{Nl}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}]/u;
+
 export function tokenize(source: string): Token[] {
     const tokens: Token[] = [];
     let index = 0;
@@ -249,13 +252,20 @@ export function tokenize(source: string): Token[] {
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             )
                 index += suffixLength;
-        } else if (/[A-Za-z_]/.test(ch)) {
+        } else if (
+            wordStart.test(String.fromCodePoint(source.codePointAt(index)!))
+        ) {
             kind = 'word';
-            while (
-                index < source.length &&
-                /[A-Za-z0-9_]/.test(source.charAt(index))
-            )
-                index++;
+            // Keep complete code points together while offsets stay in UTF-16.
+            // As before, word grouping does not validate an identifier: even a
+            // lone connector (such as '_') remains a word token.
+            while (index < source.length) {
+                const character = String.fromCodePoint(
+                    source.codePointAt(index)!
+                );
+                if (!wordPart.test(character)) break;
+                index += character.length;
+            }
 
             // Limit REM recognition to unambiguous ASCII-separated forms.
             // A spaced member access (obj. Rem) must not become a comment.

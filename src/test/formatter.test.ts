@@ -99,6 +99,10 @@ const preservationCases = [
         source: '\uFEFFDim café = "😀 e\u0301 日本語"\u00A0\n'
     },
     {
+        name: 'Unicode identifier categories and supplementary letters',
+        source: 'Dim café = 日本語\r\nDim e\u0301 = \u{10400}２\nDim a\u200Cb = ‿name\r'
+    },
+    {
         name: 'incomplete block and continuation',
         source: 'Module M\nDim x = 1 + _\n'
     }
@@ -701,6 +705,154 @@ test('combined date/time contents remain opaque in strings and comments', () => 
     ] as const) {
         assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
     }
+});
+
+test('Unicode letter and letter-number starts form word tokens', () => {
+    for (const source of [
+        'café',
+        '日本語',
+        'Δείγμα',
+        'имя',
+        'ǅname',
+        'ʰname',
+        'Ⅻname',
+        '\u{10400}name',
+        '\u{20000}名'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'word', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('Unicode word continuations preserve digits, marks, connectors and formatting', () => {
+    for (const source of [
+        'a２٣',
+        'a\u{1D7CE}',
+        'e\u0301',
+        'क\u093E',
+        'a\u200Cb',
+        'a\uFEFFb',
+        'a\u{E0001}b',
+        'a‿b',
+        '‿name',
+        '_日本語',
+        '_\u0301',
+        '_',
+        '‿'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'word', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('Unicode word grouping retains normalization and casing exactly', () => {
+    assert.deepEqual(tokenize('é e\u0301 É'), [
+        { kind: 'word', text: 'é', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 1 },
+        { kind: 'word', text: 'e\u0301', offset: 2 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'word', text: 'É', offset: 5 }
+    ]);
+});
+
+test('Unicode word scanning preserves UTF-16 offsets and punctuation', () => {
+    assert.deepEqual(tokenize('"😀" \u{10400}２.名\r\n_café'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'word', text: '\u{10400}２', offset: 5 },
+        { kind: 'other', text: '.', offset: 8 },
+        { kind: 'word', text: '名', offset: 9 },
+        { kind: 'newline', text: '\r\n', offset: 10 },
+        { kind: 'word', text: '_café', offset: 12 }
+    ]);
+});
+
+test('non-start Unicode categories and unsupported symbols retain fallback', () => {
+    for (const prefix of [
+        '\u0301',
+        '\u093E',
+        '\u200C',
+        '\uFEFF',
+        '２',
+        '٣',
+        '²',
+        '\u20DD',
+        '😀',
+        '\uD800',
+        '\uDC00',
+        '\u00A0',
+        '\u2028',
+        '\u2029'
+    ]) {
+        assert.deepEqual(tokenize(prefix + 'name'), [
+            ...prefix.split('').map((text, offset) => ({
+                kind: 'other',
+                text,
+                offset
+            })),
+            { kind: 'word', text: 'name', offset: prefix.length }
+        ]);
+    }
+    assert.deepEqual(tokenize('a😀b'), [
+        { kind: 'word', text: 'a', offset: 0 },
+        { kind: 'other', text: '\uD83D', offset: 1 },
+        { kind: 'other', text: '\uDE00', offset: 2 },
+        { kind: 'word', text: 'b', offset: 3 }
+    ]);
+});
+
+test('Unicode continuation text prevents REM identifiers becoming comments', () => {
+    for (const source of [
+        'REMé',
+        'REM\u0301',
+        'REM２',
+        'REM\u200C',
+        'REM\u{10400}'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'word', text: source, offset: 0 }
+        ]);
+    }
+    assert.deepEqual(tokenize('名 REM café'), [
+        { kind: 'word', text: '名', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 1 },
+        { kind: 'comment', text: 'REM café', offset: 2 }
+    ]);
+});
+
+test('Unicode bracketed names keep brackets separate while contents use word scanning', () => {
+    assert.deepEqual(tokenize('[café] [\u{10400}名]'), [
+        { kind: 'other', text: '[', offset: 0 },
+        { kind: 'word', text: 'café', offset: 1 },
+        { kind: 'other', text: ']', offset: 5 },
+        { kind: 'whitespace', text: ' ', offset: 6 },
+        { kind: 'other', text: '[', offset: 7 },
+        { kind: 'word', text: '\u{10400}名', offset: 8 },
+        { kind: 'other', text: ']', offset: 11 }
+    ]);
+});
+
+test('Unicode contents stay opaque in recognized literals and comments', () => {
+    for (const [source, kind] of [
+        ['"café e\u0301 \u{10400}"', 'string'],
+        ['"é"c', 'character'],
+        ["'café e\u0301 \u{10400}", 'comment'],
+        ['REM café e\u0301 \u{10400}', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('Unicode words leave numeric suffix boundaries conservative', () => {
+    assert.deepEqual(tokenize('42Fé 1.25D名'), [
+        { kind: 'number', text: '42', offset: 0 },
+        { kind: 'word', text: 'Fé', offset: 2 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'number', text: '1.25', offset: 5 },
+        { kind: 'word', text: 'D名', offset: 9 }
+    ]);
 });
 
 test('tokenization preserves every source code unit and offset', () => {
