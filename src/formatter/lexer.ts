@@ -73,17 +73,26 @@ export function tokenize(source: string): Token[] {
                 kind = 'other';
                 index++;
             }
-        } else if (/[0-9]/.test(ch)) {
-            // Keep decimal digits, single separators between digits and an
-            // optional integral suffix exactly as written.
+        } else if (
+            /[0-9]/.test(ch) ||
+            /^&[Hh]_?[0-9A-Fa-f]/.test(source.slice(index, index + 4))
+        ) {
+            // Require a hex digit before committing to an &H prefix. Keep
+            // digits, single separators and integral suffixes as written.
             // Other numeric forms still have only component tokenization.
             kind = 'number';
+            const hexadecimal = ch === '&';
+            const digit = hexadecimal ? /[0-9A-Fa-f]/ : /[0-9]/;
+            if (hexadecimal) {
+                index += 2;
+                if (source.charAt(index) === '_') index++;
+            }
             do {
                 index++;
             } while (
-                /[0-9]/.test(source.charAt(index)) ||
+                digit.test(source.charAt(index)) ||
                 (source.charAt(index) === '_' &&
-                    /[0-9]/.test(source.charAt(index + 1)))
+                    digit.test(source.charAt(index + 1)))
             );
 
             let suffixLength = 0;

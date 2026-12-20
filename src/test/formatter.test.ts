@@ -43,6 +43,10 @@ const preservationCases = [
         source: 'Dim n = -001_000_000uL\r\nDim m = 12_\nREM 9_000\r'
     },
     {
+        name: 'hexadecimal integers and incomplete prefixes',
+        source: 'Dim n = -&h_00ff_FFuL\r\nDim m = &H\nREM &HFFFF\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -364,7 +368,7 @@ test('only ASCII decimal digits are recognized in this slice', () => {
 });
 
 test('unsupported numeric forms retain separate components', () => {
-    assert.deepEqual(tokenize('12.5 1E3 42FD 1_bad &HFF'), [
+    assert.deepEqual(tokenize('12.5 1E3 42FD 1_bad &O77'), [
         { kind: 'number', text: '12', offset: 0 },
         { kind: 'other', text: '.', offset: 2 },
         { kind: 'number', text: '5', offset: 3 },
@@ -379,7 +383,7 @@ test('unsupported numeric forms retain separate components', () => {
         { kind: 'word', text: '_bad', offset: 15 },
         { kind: 'whitespace', text: ' ', offset: 19 },
         { kind: 'other', text: '&', offset: 20 },
-        { kind: 'word', text: 'HFF', offset: 21 }
+        { kind: 'word', text: 'O77', offset: 21 }
     ]);
 });
 
@@ -605,4 +609,108 @@ test('grouped digits in identifiers, strings and comments remain opaque', () => 
     ] as const) {
         assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
     }
+});
+
+test('hexadecimal integers preserve prefixes, casing, zeros and grouping', () => {
+    for (const source of [
+        '&H0',
+        '&h00ff',
+        '&HaBcDeF0123456789',
+        '&H_FF',
+        '&h_00ff_FF',
+        '&H1_2_3',
+        `&H${'ABCDEF'.repeat(1000)}`
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('hexadecimal integers include integral suffixes after hex digits', () => {
+    for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
+        const source = `&H_Ff_00${suffix}`;
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+    // D and F are hexadecimal digits, not decimal floating-point suffixes.
+    assert.deepEqual(tokenize('&H1D &H1F'), [
+        { kind: 'number', text: '&H1D', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'number', text: '&H1F', offset: 5 }
+    ]);
+});
+
+test('missing hexadecimal digits retain prefix fallback tokens', () => {
+    for (const tail of ['H', 'h_', 'H__FF', 'HGG', 'H_Ｇ', 'H FF']) {
+        assert.deepEqual(tokenize(`&${tail}`), [
+            { kind: 'other', text: '&', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: token.offset + 1
+            }))
+        ]);
+    }
+});
+
+test('unsupported hex tails preserve the recognized prefix and remaining text', () => {
+    for (const [source, prefix, tail] of [
+        ['&HFFG', '&HFF', 'G'],
+        ['&HFF_', '&HFF', '_'],
+        ['&HFF__00', '&HFF', '__00'],
+        ['&HFF_UL', '&HFF', '_UL'],
+        ['&HFFULong', '&HFF', 'ULong'],
+        ['&HFFSé', '&HFF', 'Sé'],
+        ['&HFFR', '&HFF', 'R']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: prefix, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: prefix.length + token.offset
+            }))
+        ]);
+    }
+});
+
+test('hexadecimal tokens preserve signs, punctuation and UTF-16 offsets', () => {
+    assert.deepEqual(tokenize('"😀" -&h_FFuL,+&H0'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '&h_FFuL', offset: 6 },
+        { kind: 'other', text: ',', offset: 13 },
+        { kind: 'other', text: '+', offset: 14 },
+        { kind: 'number', text: '&H0', offset: 15 }
+    ]);
+});
+
+test('incomplete hex prefixes stop at newlines and comments remain opaque', () => {
+    assert.deepEqual(tokenize("&H\r\n&H_FF' &H12"), [
+        { kind: 'other', text: '&', offset: 0 },
+        { kind: 'word', text: 'H', offset: 1 },
+        { kind: 'newline', text: '\r\n', offset: 2 },
+        { kind: 'number', text: '&H_FF', offset: 4 },
+        { kind: 'comment', text: "' &H12", offset: 9 }
+    ]);
+    for (const [source, kind] of [
+        ['"&H_FF"', 'string'],
+        ["' &H_FF", 'comment'],
+        ['REM &H_FF', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('hex recognition preserves decimal suffix and spaced ampersand behavior', () => {
+    assert.deepEqual(tokenize('1& &HFF & HFF'), [
+        { kind: 'number', text: '1&', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 2 },
+        { kind: 'number', text: '&HFF', offset: 3 },
+        { kind: 'whitespace', text: ' ', offset: 7 },
+        { kind: 'other', text: '&', offset: 8 },
+        { kind: 'whitespace', text: ' ', offset: 9 },
+        { kind: 'word', text: 'HFF', offset: 10 }
+    ]);
 });
