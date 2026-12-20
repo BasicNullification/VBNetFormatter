@@ -55,6 +55,10 @@ const preservationCases = [
         source: 'Dim n = -&o_007_654uL\r\nDim m = &O_\nREM &O777\r'
     },
     {
+        name: 'decimal fractions and incomplete decimal points',
+        source: 'Dim x = -001_234.50_00\r\nDim y = +.25\nDim z = 12.\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -376,11 +380,10 @@ test('only ASCII decimal digits are recognized in this slice', () => {
 });
 
 test('unsupported numeric forms retain separate components', () => {
-    assert.deepEqual(tokenize('12.5 1E3 42FD 1_bad &Q77'), [
+    assert.deepEqual(tokenize('12.  1E3 42FD 1_bad &Q77'), [
         { kind: 'number', text: '12', offset: 0 },
         { kind: 'other', text: '.', offset: 2 },
-        { kind: 'number', text: '5', offset: 3 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'whitespace', text: '  ', offset: 3 },
         { kind: 'number', text: '1', offset: 5 },
         { kind: 'word', text: 'E3', offset: 6 },
         { kind: 'whitespace', text: ' ', offset: 8 },
@@ -935,4 +938,124 @@ test('octal recognition preserves other bases and spaced ampersand behavior', ()
         { kind: 'whitespace', text: ' ', offset: 19 },
         { kind: 'word', text: 'O77', offset: 20 }
     ]);
+});
+
+test('decimal fractions preserve spelling, zeros and single separators', () => {
+    for (const source of [
+        '0.0',
+        '12.5',
+        '.5',
+        '.00_50',
+        '001_234.50_00',
+        '1.23456789012345678901234567890',
+        `1.${'123_'.repeat(1000)}456`
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('fractional tokens preserve signs, punctuation and UTF-16 offsets', () => {
+    assert.deepEqual(tokenize('"😀" -12.50,+.25'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '12.50', offset: 6 },
+        { kind: 'other', text: ',', offset: 11 },
+        { kind: 'other', text: '+', offset: 12 },
+        { kind: 'number', text: '.25', offset: 13 }
+    ]);
+});
+
+test('trailing dots and member access retain their existing boundaries', () => {
+    assert.deepEqual(tokenize('12.ToString()'), [
+        { kind: 'number', text: '12', offset: 0 },
+        { kind: 'other', text: '.', offset: 2 },
+        { kind: 'word', text: 'ToString', offset: 3 },
+        { kind: 'other', text: '(', offset: 11 },
+        { kind: 'other', text: ')', offset: 12 }
+    ]);
+    for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '_5', '５']) {
+        assert.deepEqual(tokenize(`12.${tail}`), [
+            { kind: 'number', text: '12', offset: 0 },
+            { kind: 'other', text: '.', offset: 2 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: token.offset + 3
+            }))
+        ]);
+    }
+});
+
+test('fractions leave all suffixes and exponents as separate components', () => {
+    for (const tail of [
+        'S',
+        'I',
+        'L',
+        'US',
+        'UI',
+        'UL',
+        '%',
+        '&',
+        'D',
+        'F',
+        'R',
+        '@',
+        '!',
+        '#',
+        'E3',
+        'e-2'
+    ]) {
+        assert.deepEqual(tokenize(`1.25${tail}`), [
+            { kind: 'number', text: '1.25', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: token.offset + 4
+            }))
+        ]);
+    }
+});
+
+test('unsupported fractional separators retain the supported prefix', () => {
+    for (const [source, prefix, tail] of [
+        ['1.25_', '1.25', '_'],
+        ['1.25__00', '1.25', '__00'],
+        ['1.25_UL', '1.25', '_UL'],
+        ['.25_５', '.25', '_５']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: prefix, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: token.offset + prefix.length
+            }))
+        ]);
+    }
+});
+
+test('fractional recognition preserves integer suffixes and base-prefixed tokens', () => {
+    for (const prefix of ['12UL', '&HFF', '&B10', '&O77']) {
+        assert.deepEqual(tokenize(`${prefix}.5`), [
+            { kind: 'number', text: prefix, offset: 0 },
+            { kind: 'number', text: '.5', offset: prefix.length }
+        ]);
+    }
+});
+
+test('fractional tokens stop before line endings and comments remain opaque', () => {
+    for (const eol of ['\r\n', '\r', '\n']) {
+        assert.deepEqual(tokenize(`1.25${eol}.5`), [
+            { kind: 'number', text: '1.25', offset: 0 },
+            { kind: 'newline', text: eol, offset: 4 },
+            { kind: 'number', text: '.5', offset: 4 + eol.length }
+        ]);
+    }
+    for (const [source, kind] of [
+        ['"1.25"', 'string'],
+        ["' .25", 'comment'],
+        ['REM 1.25', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
 });

@@ -75,15 +75,18 @@ export function tokenize(source: string): Token[] {
             }
         } else if (
             /[0-9]/.test(ch) ||
+            (ch === '.' && /[0-9]/.test(source.charAt(index + 1))) ||
             /^&[Hh]_?[0-9A-Fa-f]/.test(source.slice(index, index + 4)) ||
             /^&[Bb]_?[01]/.test(source.slice(index, index + 4)) ||
             /^&[Oo]_?[0-7]/.test(source.slice(index, index + 4))
         ) {
             // Require a valid digit before committing to a base prefix. Keep
-            // digits, single separators and integral suffixes as written.
+            // digits, single separators and supported suffixes as written.
             // Other numeric forms still have only component tokenization.
             kind = 'number';
             const prefixed = ch === '&';
+            let fractional = ch === '.';
+            if (fractional) index++;
             let digit = /[0-9]/;
             if (prefixed) {
                 const prefix = source.charAt(index + 1);
@@ -101,6 +104,25 @@ export function tokenize(source: string): Token[] {
                     digit.test(source.charAt(index + 1)))
             );
 
+            // A trailing dot may be member access; consume it only when a
+            // decimal fractional digit follows. Base-prefixed forms stay whole.
+            if (
+                !prefixed &&
+                !fractional &&
+                source.charAt(index) === '.' &&
+                /[0-9]/.test(source.charAt(index + 1))
+            ) {
+                fractional = true;
+                index++;
+                do {
+                    index++;
+                } while (
+                    /[0-9]/.test(source.charAt(index)) ||
+                    (source.charAt(index) === '_' &&
+                        /[0-9]/.test(source.charAt(index + 1)))
+                );
+            }
+
             let suffixLength = 0;
             if (/^(US|UI|UL)$/i.test(source.slice(index, index + 2)))
                 suffixLength = 2;
@@ -109,6 +131,7 @@ export function tokenize(source: string): Token[] {
             // Require a supported boundary rather than consuming a prefix of
             // an identifier, malformed suffix or unsupported Unicode text.
             if (
+                !fractional &&
                 suffixLength > 0 &&
                 (afterSuffix === '' ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))

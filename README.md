@@ -40,7 +40,9 @@ Binary integers use a case-insensitive `&B` prefix and at least one ASCII `0` or
 
 Octal integers use a case-insensitive `&O` prefix and at least one ASCII digit `0–7`, following Microsoft's [octal literal reference](https://learn.microsoft.com/en-us/dotnet/visual-basic/programming-guide/language-features/data-types/type-characters). They support the same single separators, optional single separator after the prefix, and bounded integral suffixes as binary and hexadecimal tokens. Missing-digit prefixes such as `&O_` retain punctuation/word tokens. Invalid tails remain separate: `&O078` becomes `&O07` plus `8`, and `&O07F` becomes `&O07` plus `F`. Recognition preserves raw text without conversion or range validation.
 
-Numeric support is incomplete: non-integral suffixes (`D`, `F`, `R`, `@`, `!`, `#`) on decimal forms, fractions, exponents, repeated separators and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
+Unsuffixed decimal fractions such as `12.5`, `.5` and `1_234.50_00` are recognized as single `number` tokens. Recognition requires an ASCII digit immediately after the decimal point, consistent with the [VB floating-point grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/lexical-grammar). Single separators between digits are supported on either side of the point, and all zeros and digits remain unchanged. Signs stay separate. A trailing dot (`12.`) and member access (`12.ToString`) keep their existing boundaries. Base-prefixed and integrally suffixed numbers do not absorb fractional tails; adjacent unsupported components may still be tokenized separately (for example, `&HFF.5` becomes `&HFF` and `.5`).
+
+Numeric support is incomplete: floating-point suffixes (`D`, `F`, `R`, `@`, `!`, `#`), exponents, repeated separators and date literals may span multiple tokens (for example, `1.25E3` is `1.25` and `E3`). Fractional tokens do not absorb any suffix in this slice, including integral suffixes. A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
 
 This is a foundation for adding safe formatting rules in small slices, not a working production formatter. No runtime npm dependencies. Development dependencies are pinned by the tracked package-lock.json. The extension identifier is `basicnullification.vbnet-formatter`.
 
@@ -60,4 +62,4 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 ## Next step
 
-Complete the host smoke tests and take decimal fractional literal tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
+Complete the host smoke tests and take decimal exponent tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
