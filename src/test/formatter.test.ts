@@ -29,6 +29,10 @@ const preservationCases = [
         name: 'Unicode apostrophe comments and recovery',
         source: 'Dim x = 42UL\u2018"😀" _\r\n"a"c\u2019[名] REM\u2028\u2018\u2019\nDim s = "\u2018text\u2019"\r'
     },
+    {
+        name: 'Unicode double quotes and mixed escapes',
+        source: 'Dim s = \u201C😀\u201D"text\u201D\r\nDim c = \u201Dé"c\u2018comment\u2028Dim x = \u201Copen\n'
+    },
     { name: 'unterminated string', source: 'Dim s = "unfinished\r\nDim x = 1' },
     {
         name: 'character literals and unsupported contents',
@@ -1572,15 +1576,7 @@ test('Unicode apostrophes inside strings, characters and existing comments stay 
 });
 
 test('unsupported quote lookalikes do not start apostrophe comments', () => {
-    for (const marker of [
-        '`',
-        '\u201A',
-        '\u201B',
-        '\u2032',
-        '\uFF07',
-        '\u201C',
-        '\u201D'
-    ]) {
+    for (const marker of ['`', '\u201A', '\u201B', '\u2032', '\uFF07']) {
         assert.deepEqual(tokenize(marker + 'text'), [
             { kind: 'other', text: marker, offset: 0 },
             { kind: 'word', text: 'text', offset: 1 }
@@ -1590,6 +1586,148 @@ test('unsupported quote lookalikes do not start apostrophe comments', () => {
     assert.deepEqual(tokenize('a\u02BCb'), [
         { kind: 'word', text: 'a\u02BCb', offset: 0 }
     ]);
+});
+
+test('string delimiters accept every ASCII and Unicode double-quote combination', () => {
+    for (const open of ['"', '\u201C', '\u201D']) {
+        for (const close of ['"', '\u201C', '\u201D']) {
+            for (const content of [
+                '',
+                'café 😀',
+                "'\u2018\u2019 REM #1/2/2026# [名]"
+            ]) {
+                const source = open + content + close;
+                assert.deepEqual(tokenize(source), [
+                    { kind: 'string', text: source, offset: 0 }
+                ]);
+            }
+            for (const content of ['a', 'é', '\u2018']) {
+                for (const suffix of ['C', 'c']) {
+                    const source = open + content + close + suffix;
+                    assert.deepEqual(tokenize(source), [
+                        { kind: 'character', text: source, offset: 0 }
+                    ]);
+                }
+            }
+        }
+    }
+});
+
+test('mixed double-quote escape pairs retain raw spelling in strings and characters', () => {
+    for (const open of ['"', '\u201C', '\u201D']) {
+        for (const close of ['"', '\u201C', '\u201D']) {
+            for (const first of ['"', '\u201C', '\u201D']) {
+                for (const second of ['"', '\u201C', '\u201D']) {
+                    const pair = first + second;
+                    const string = open + 'a' + pair + 'b' + close;
+                    const character = open + pair + close + 'c';
+                    assert.deepEqual(tokenize(string), [
+                        { kind: 'string', text: string, offset: 0 }
+                    ]);
+                    assert.deepEqual(tokenize(character), [
+                        { kind: 'character', text: character, offset: 0 }
+                    ]);
+                }
+            }
+        }
+    }
+});
+
+test('Unicode double-quoted strings recover at EOF and every line terminator', () => {
+    for (const quote of ['\u201C', '\u201D']) {
+        for (const source of [quote, quote + 'open', quote + 'a"\u201D']) {
+            assert.deepEqual(tokenize(source), [
+                { kind: 'string', text: source, offset: 0 }
+            ]);
+        }
+        for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+            assert.deepEqual(tokenize(quote + '😀' + newline + '"a"c'), [
+                { kind: 'string', text: quote + '😀', offset: 0 },
+                { kind: 'newline', text: newline, offset: 3 },
+                { kind: 'character', text: '"a"c', offset: 3 + newline.length }
+            ]);
+        }
+        for (const control of ['\u0085', '\v', '\f']) {
+            const source = quote + 'a' + control + 'b' + quote;
+            assert.deepEqual(tokenize(source), [
+                { kind: 'string', text: source, offset: 0 }
+            ]);
+        }
+    }
+});
+
+test('Unicode quote boundaries preserve suffixes and UTF-16 offsets', () => {
+    assert.deepEqual(tokenize('"😀" 42UL\u201Ca\u201Dc\u2019text'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'number', text: '42UL', offset: 5 },
+        { kind: 'character', text: '\u201Ca\u201Dc', offset: 9 },
+        { kind: 'comment', text: '\u2019text', offset: 13 }
+    ]);
+    for (const quote of ['\u201C', '\u201D']) {
+        for (const literal of [
+            '42S',
+            '42i',
+            '42L',
+            '42US',
+            '42UI',
+            '42UL',
+            '42%',
+            '42&',
+            '&HFFS',
+            '&B10UL',
+            '&O07UI',
+            '1.25D',
+            '.5f',
+            '1e2R',
+            '42@',
+            '42!',
+            '42#',
+            '"a"c'
+        ]) {
+            const kind = literal.startsWith('"') ? 'character' : 'number';
+            const string = quote + 'text' + quote;
+            assert.deepEqual(tokenize(literal + string), [
+                { kind, text: literal, offset: 0 },
+                { kind: 'string', text: string, offset: literal.length }
+            ]);
+        }
+    }
+});
+
+test('Unicode character delimiters retain unsupported contents and suffix fallback', () => {
+    for (const content of ['', 'ab', 'e\u0301', '😀', '\uD800', '\uDC00']) {
+        const literal = '\u201C' + content + '\u201D';
+        assert.deepEqual(tokenize(literal + 'c'), [
+            { kind: 'string', text: literal, offset: 0 },
+            { kind: 'word', text: 'c', offset: literal.length }
+        ]);
+    }
+    for (const tail of ['Class', 'Cé', 'C\u0301', 'C?', 'C[']) {
+        assert.deepEqual(tokenize('\u201Ca\u201D' + tail), [
+            { kind: 'string', text: '\u201Ca\u201D', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: token.offset + 3
+            }))
+        ]);
+    }
+});
+
+test('Unicode double quotes stay opaque in comments and exclude other lookalikes', () => {
+    for (const prefix of ["'", '\u2018', '\u2019', 'REM ']) {
+        const source = prefix + '\u201Ctext\u201D "a"c';
+        assert.deepEqual(tokenize(source), [
+            { kind: 'comment', text: source, offset: 0 }
+        ]);
+    }
+    for (const quote of ['\u201E', '\u201F', '\u2033', '\uFF02']) {
+        assert.deepEqual(tokenize(quote + 'text' + quote), [
+            { kind: 'other', text: quote, offset: 0 },
+            { kind: 'word', text: 'text', offset: 1 },
+            { kind: 'other', text: quote, offset: 5 }
+        ]);
+    }
 });
 
 test('apostrophes and escaped quotes inside strings do not start comments', () => {

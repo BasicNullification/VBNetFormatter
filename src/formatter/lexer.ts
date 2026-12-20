@@ -23,6 +23,7 @@ const wordPart = /[\p{L}\p{Nl}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}]/u;
 const whitespace = /[\p{Zs}\t]/u;
 const lineTerminator = /[\r\n\u2028\u2029]/;
 const singleQuote = /['\u2018\u2019]/;
+const doubleQuote = /["\u201C\u201D]/;
 
 export function tokenize(source: string): Token[] {
     const tokens: Token[] = [];
@@ -46,7 +47,7 @@ export function tokenize(source: string): Token[] {
                 !lineTerminator.test(source.charAt(index))
             )
                 index++;
-        } else if (ch === '"') {
+        } else if (doubleQuote.test(ch)) {
             kind = 'string';
             let closed = false;
             let characterCount = 0;
@@ -55,9 +56,9 @@ export function tokenize(source: string): Token[] {
                 index < source.length &&
                 !lineTerminator.test(source.charAt(index))
             ) {
-                if (source.charAt(index) === '"') {
+                if (doubleQuote.test(source.charAt(index))) {
                     index++;
-                    if (source.charAt(index) !== '"') {
+                    if (!doubleQuote.test(source.charAt(index))) {
                         closed = true;
                         break;
                     }
@@ -77,6 +78,7 @@ export function tokenize(source: string): Token[] {
                     whitespace.test(afterSuffix) ||
                     lineTerminator.test(afterSuffix) ||
                     singleQuote.test(afterSuffix) ||
+                    doubleQuote.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             ) {
                 kind = 'character';
@@ -262,6 +264,7 @@ export function tokenize(source: string): Token[] {
                     whitespace.test(afterSuffix) ||
                     lineTerminator.test(afterSuffix) ||
                     singleQuote.test(afterSuffix) ||
+                    doubleQuote.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             )
                 index += suffixLength;
