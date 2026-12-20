@@ -95,6 +95,10 @@ const preservationCases = [
         source: 'Dim x = -001_234.50e-0_2f\r\nDim y = .5@\nDim z = 42#\r'
     },
     {
+        name: 'literal suffixes before Unicode spaces',
+        source: 'Dim x = 42UL\u00A0+ &HFFS\u2003\r\nDim y = .5F\u3000\nDim c = "é"c\u202F\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -240,7 +244,6 @@ test('unsupported character suffix boundaries retain separate tokens', () => {
         'Cé',
         'C\u0301',
         'C１',
-        'C\u00A0',
         'C?',
         'C!',
         'C#',
@@ -1129,15 +1132,109 @@ test('Unicode-separated REM text stays opaque inside strings and comments', () =
     }
 });
 
-test('Unicode whitespace does not extend literal or suffix boundaries', () => {
+test('literal suffixes attach before Unicode spaces with exact offsets', () => {
     assert.deepEqual(tokenize('42F\u00A0"a"C\u2003'), [
-        { kind: 'number', text: '42', offset: 0 },
-        { kind: 'word', text: 'F', offset: 2 },
+        { kind: 'number', text: '42F', offset: 0 },
         { kind: 'whitespace', text: '\u00A0', offset: 3 },
-        { kind: 'string', text: '"a"', offset: 4 },
-        { kind: 'word', text: 'C', offset: 7 },
+        { kind: 'character', text: '"a"C', offset: 4 },
         { kind: 'whitespace', text: '\u2003', offset: 8 }
     ]);
+});
+
+test('Unicode suffix boundaries cover supported numeric and character spellings', () => {
+    for (const space of [
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000',
+        ' \u2003\t'
+    ]) {
+        for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
+            for (const digits of ['001_234', '&H_FF', '&B_10', '&O_07']) {
+                const literal = digits + suffix;
+                assert.deepEqual(tokenize(literal + space), [
+                    { kind: 'number', text: literal, offset: 0 },
+                    { kind: 'whitespace', text: space, offset: literal.length }
+                ]);
+            }
+        }
+        for (const suffix of ['D', 'd', 'F', 'f', 'R', 'r', '@', '!', '#']) {
+            for (const digits of ['42', '1.25', '.5', '1_0.25e-0_2']) {
+                const literal = digits + suffix;
+                assert.deepEqual(tokenize(literal + space), [
+                    { kind: 'number', text: literal, offset: 0 },
+                    { kind: 'whitespace', text: space, offset: literal.length }
+                ]);
+            }
+        }
+        for (const literal of ['"a"c', '"é"C', '""""c']) {
+            assert.deepEqual(tokenize(literal + space), [
+                { kind: 'character', text: literal, offset: 0 },
+                { kind: 'whitespace', text: space, offset: literal.length }
+            ]);
+        }
+    }
+});
+
+test('Unicode suffix whitespace preserves signs, UTF-16 offsets and newline boundaries', () => {
+    assert.deepEqual(tokenize('"😀" -42UL\u00A0\r\n"é"c\u3000REM x'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '42UL', offset: 6 },
+        { kind: 'whitespace', text: '\u00A0', offset: 10 },
+        { kind: 'newline', text: '\r\n', offset: 11 },
+        { kind: 'character', text: '"é"c', offset: 13 },
+        { kind: 'whitespace', text: '\u3000', offset: 17 },
+        { kind: 'comment', text: 'REM x', offset: 18 }
+    ]);
+});
+
+test('excluded controls and Unicode identifier continuations do not become suffix boundaries', () => {
+    for (const boundary of [
+        '\uFEFF',
+        '\u200B',
+        '\u0085',
+        '\v',
+        '\f',
+        'é',
+        '\u0301',
+        '２'
+    ]) {
+        for (const [prefix, tail] of [
+            ['42', 'F'],
+            ['1.25', 'D'],
+            ['"a"', 'c']
+        ] as const) {
+            const source = prefix + tail + boundary;
+            assert.deepEqual(tokenize(source), [
+                {
+                    kind: prefix.startsWith('"') ? 'string' : 'number',
+                    text: prefix,
+                    offset: 0
+                },
+                ...tokenize(tail + boundary).map((token) => ({
+                    ...token,
+                    offset: prefix.length + token.offset
+                }))
+            ]);
+        }
+    }
+});
+
+test('Unicode suffix boundary support does not extend date padding or bracketed names', () => {
     for (const source of [
         '#\u00A01/2/2026#',
         '#1/2/2026\u200312:30#',
@@ -1590,7 +1687,6 @@ test('suffix-like prefixes and unsupported suffixes keep separate tokens', () =>
         'Sé',
         'S\u0301',
         'S１',
-        'S\u00A0',
         'S%',
         '%I',
         '&2',
@@ -2222,7 +2318,6 @@ test('floating-point suffix prefixes retain unsupported tails separately', () =>
             'Fé',
             'R\u0301',
             'D１',
-            'F\u00A0',
             '@D',
             '!member',
             '##',

@@ -73,6 +73,7 @@ export function tokenize(source: string): Token[] {
                 !/[\uD800-\uDFFF]/.test(source.charAt(start + 1)) &&
                 /^[Cc]$/.test(source.charAt(index)) &&
                 (afterSuffix === '' ||
+                    whitespace.test(afterSuffix) ||
                     lineTerminator.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             ) {
@@ -256,6 +257,7 @@ export function tokenize(source: string): Token[] {
             if (
                 suffixLength > 0 &&
                 (afterSuffix === '' ||
+                    whitespace.test(afterSuffix) ||
                     lineTerminator.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             )
