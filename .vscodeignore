@@ -1,0 +1,14 @@
+.vscode/**
+.vs/**
+src/**
+dist/test/**
+**/*.map
+**/*.slnx
+**/*.esproj
+tsconfig.json
+AGENTS.md
+ROADMAP.md
+*.ps1
+.prettierrc.json
+.editorconfig
+.gitignore

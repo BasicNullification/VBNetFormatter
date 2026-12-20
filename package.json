@@ -1,0 +1,45 @@
+{
+    "name": "vbnet-formatter",
+    "displayName": "VB.NET Formatter",
+    "description": "A lightweight, standalone VB.NET formatter for VS Code.",
+    "version": "0.1.0",
+    "publisher": "basicnullification",
+    "type": "commonjs",
+    "engines": {
+        "vscode": "^1.96.0",
+        "node": ">=20"
+    },
+    "categories": [
+        "Formatters"
+    ],
+    "activationEvents": [
+        "onLanguage:vb"
+    ],
+    "main": "./dist/extension.js",
+    "contributes": {
+        "languages": [
+            {
+                "id": "vb",
+                "aliases": [
+                    "Visual Basic",
+                    "VB.NET",
+                    "vb"
+                ],
+                "extensions": [
+                    ".vb"
+                ]
+            }
+        ]
+    },
+    "scripts": {
+        "build": "tsc -p tsconfig.json",
+        "watch": "tsc -p tsconfig.json --watch",
+        "test": "npm run build && node --test dist/test/formatter.test.js",
+        "check": "tsc -p tsconfig.json --noEmit"
+    },
+    "devDependencies": {
+        "@types/node": "^22.0.0",
+        "@types/vscode": "~1.96.0",
+        "typescript": "~5.9.3"
+    }
+}

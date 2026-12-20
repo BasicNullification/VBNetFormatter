@@ -1,0 +1,11 @@
+<Solution>
+    <Folder Name="/Documentation/">
+        <File Path="AGENTS.md" />
+        <File Path="ROADMAP.md" />
+        <File Path="README.md" />
+    </Folder>
+    <Project Path="VBNetFormatter.esproj">
+        <Build />
+        <Deploy />
+    </Project>
+</Solution>
