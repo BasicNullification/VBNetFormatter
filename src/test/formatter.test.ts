@@ -35,6 +35,10 @@ const preservationCases = [
         source: 'Dim n = &HFFUL : Dim d = #12/19/2026#'
     },
     {
+        name: 'date-only literals and incomplete dates',
+        source: 'Dim d = # 012-020-2026 #\r\nDim e = #1/2/0001#\nDim x = #1/2/\r'
+    },
+    {
         name: 'decimal integers with signs and leading zeros',
         source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n'
     },
@@ -284,6 +288,152 @@ test('ordinary strings and whitespace-separated character suffixes stay separate
         { kind: 'word', text: 'c', offset: 4 },
         { kind: 'whitespace', text: ' ', offset: 5 },
         { kind: 'string', text: '"""a""c"', offset: 6 }
+    ]);
+});
+
+test('date-only literals preserve delimiters, separators, zeros and padding', () => {
+    for (const source of [
+        '#12/20/2026#',
+        '#1-2-0001#',
+        '# 012/020/2026 #',
+        '#\t1-2-2026\t #',
+        '#0/99/00#',
+        '#12345678901234567890/00000000000000001/99999999999999999999#'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'date', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('date-only delimiters preserve adjacent punctuation and identifiers', () => {
+    for (const tail of [
+        ' ',
+        '\t',
+        '\r\n',
+        '(',
+        ')',
+        ',',
+        '.',
+        ':',
+        '+',
+        '-',
+        '*',
+        '/',
+        '\\',
+        '^',
+        '=',
+        '<',
+        '>',
+        '&',
+        '?',
+        'value',
+        'é',
+        "'comment",
+        '"text"'
+    ]) {
+        const literal = '#1/2/2026#';
+        assert.deepEqual(tokenize(literal + tail), [
+            { kind: 'date', text: literal, offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: literal.length + token.offset
+            }))
+        ]);
+    }
+});
+
+test('unsupported date shapes keep the opening hash and fallback components', () => {
+    for (const source of [
+        '#',
+        '##',
+        '# #',
+        '#1#',
+        '#1/2#',
+        '#/2/2026#',
+        '#1//2026#',
+        '#1/2/#',
+        '#1/2/2026',
+        '#1/2-2026#',
+        '#1-2/2026#',
+        '#1 /2/2026#',
+        '#1/ 2/2026#',
+        '#1/2/ 2026#',
+        '#1_0/2/2026#',
+        '#+1/2/2026#',
+        '#１/2/2026#',
+        '#\u00A01/2/2026#',
+        '#1/2/2026\u00A0#',
+        '#1.2.2026#',
+        '#1/2/2026 12:30#',
+        '#12:30#',
+        '#1AM#',
+        '#January 2, 2026#',
+        '#1/2/2026text#'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'other', text: '#', offset: 0 },
+            ...tokenize(source.slice(1)).map((token) => ({
+                ...token,
+                offset: 1 + token.offset
+            }))
+        ]);
+        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+    }
+});
+
+test('date candidates never cross physical or Unicode line breaks', () => {
+    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+        const source = '#1/2/' + newline + '2026#';
+        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+        assert.equal(
+            tokenize(source)
+                .map((token) => token.text)
+                .join(''),
+            source
+        );
+    }
+    assert.deepEqual(tokenize('#\r\n#1/2/2026#'), [
+        { kind: 'other', text: '#', offset: 0 },
+        { kind: 'newline', text: '\r\n', offset: 1 },
+        { kind: 'date', text: '#1/2/2026#', offset: 3 }
+    ]);
+});
+
+test('date tokens retain UTF-16 offsets and consecutive literal boundaries', () => {
+    assert.deepEqual(tokenize('"😀" #1/2/2026##3-4-2027#'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'date', text: '#1/2/2026#', offset: 5 },
+        { kind: 'date', text: '#3-4-2027#', offset: 15 }
+    ]);
+});
+
+test('date-like contents in strings and comments stay opaque', () => {
+    for (const [source, kind] of [
+        ['"#1/2/2026#"', 'string'],
+        ["'#1/2/2026#", 'comment'],
+        ['REM #1/2/2026#', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('date recognition preserves directive markers and numeric hash suffixes', () => {
+    assert.deepEqual(tokenize('#If DEBUG Then'), [
+        { kind: 'other', text: '#', offset: 0 },
+        { kind: 'word', text: 'If', offset: 1 },
+        { kind: 'whitespace', text: ' ', offset: 3 },
+        { kind: 'word', text: 'DEBUG', offset: 4 },
+        { kind: 'whitespace', text: ' ', offset: 9 },
+        { kind: 'word', text: 'Then', offset: 10 }
+    ]);
+    assert.deepEqual(tokenize('42# + #1/2/2026#'), [
+        { kind: 'number', text: '42#', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 3 },
+        { kind: 'other', text: '+', offset: 4 },
+        { kind: 'whitespace', text: ' ', offset: 5 },
+        { kind: 'date', text: '#1/2/2026#', offset: 6 }
     ]);
 });
 

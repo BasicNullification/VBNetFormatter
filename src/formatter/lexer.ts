@@ -5,6 +5,7 @@ export type TokenKind =
     | 'newline'
     | 'string'
     | 'character'
+    | 'date'
     | 'comment'
     | 'bracketedIdentifier'
     | 'number'
@@ -74,6 +75,40 @@ export function tokenize(source: string): Token[] {
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             ) {
                 kind = 'character';
+                index++;
+            }
+        } else if (ch === '#') {
+            // Commit only to a complete ASCII date-only shape. A failed
+            // candidate consumes just '#' before normal fallback resumes.
+            kind = 'other';
+            let end = index + 1;
+            while (/[ \t]/.test(source.charAt(end))) end++;
+            let separator = '';
+            let complete = true;
+            for (let component = 0; component < 3; component++) {
+                const digitsStart = end;
+                while (/[0-9]/.test(source.charAt(end))) end++;
+                if (end === digitsStart) {
+                    complete = false;
+                    break;
+                }
+                if (component < 2) {
+                    if (component === 0) separator = source.charAt(end);
+                    if (
+                        (separator !== '/' && separator !== '-') ||
+                        source.charAt(end) !== separator
+                    ) {
+                        complete = false;
+                        break;
+                    }
+                    end++;
+                }
+            }
+            while (/[ \t]/.test(source.charAt(end))) end++;
+            if (complete && source.charAt(end) === '#') {
+                kind = 'date';
+                index = end + 1;
+            } else {
                 index++;
             }
         } else if (ch === '[') {
