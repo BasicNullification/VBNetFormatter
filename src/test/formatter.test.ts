@@ -1,4 +1,6 @@
+// @ts-ignore Node built-in types are supplied when the tests are run.
 import assert from 'node:assert/strict';
+// @ts-ignore Node built-in types are supplied when the tests are run.
 import { test } from 'node:test';
 import { tokenize } from '../formatter/lexer';
 import { formatDocument } from '../formatter/formatter';
@@ -27,6 +29,10 @@ const preservationCases = [
     {
         name: 'numeric and date literals',
         source: 'Dim n = &HFFUL : Dim d = #12/19/2026#'
+    },
+    {
+        name: 'decimal integers with signs and leading zeros',
+        source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n'
     },
     {
         name: 'directives',
@@ -280,5 +286,91 @@ test('REM inside strings, bracketed names and apostrophe comments stays opaque',
         { kind: 'bracketedIdentifier', text: '[Rem]', offset: 11 },
         { kind: 'whitespace', text: ' ', offset: 16 },
         { kind: 'comment', text: "' REM more", offset: 17 }
+    ]);
+});
+
+test('decimal digit runs preserve raw spelling without numeric conversion', () => {
+    for (const source of [
+        '0',
+        '7',
+        '42',
+        '00042',
+        '9007199254740993',
+        '123456789012345678901234567890'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('numbers keep signs, operators and punctuation in separate tokens', () => {
+    assert.deepEqual(tokenize('(-12,+003)*4'), [
+        { kind: 'other', text: '(', offset: 0 },
+        { kind: 'other', text: '-', offset: 1 },
+        { kind: 'number', text: '12', offset: 2 },
+        { kind: 'other', text: ',', offset: 4 },
+        { kind: 'other', text: '+', offset: 5 },
+        { kind: 'number', text: '003', offset: 6 },
+        { kind: 'other', text: ')', offset: 9 },
+        { kind: 'other', text: '*', offset: 10 },
+        { kind: 'number', text: '4', offset: 11 }
+    ]);
+});
+
+test('numbers preserve newline boundaries and UTF-16 offsets', () => {
+    assert.deepEqual(tokenize('"😀" 12\r\n34\r5\n6'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'number', text: '12', offset: 5 },
+        { kind: 'newline', text: '\r\n', offset: 7 },
+        { kind: 'number', text: '34', offset: 9 },
+        { kind: 'newline', text: '\r', offset: 11 },
+        { kind: 'number', text: '5', offset: 12 },
+        { kind: 'newline', text: '\n', offset: 13 },
+        { kind: 'number', text: '6', offset: 14 }
+    ]);
+});
+
+test('digits inside identifiers, strings and comments remain opaque', () => {
+    assert.deepEqual(tokenize('item42 [Value123] "456" \' 789'), [
+        { kind: 'word', text: 'item42', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 6 },
+        { kind: 'bracketedIdentifier', text: '[Value123]', offset: 7 },
+        { kind: 'whitespace', text: ' ', offset: 17 },
+        { kind: 'string', text: '"456"', offset: 18 },
+        { kind: 'whitespace', text: ' ', offset: 23 },
+        { kind: 'comment', text: "' 789", offset: 24 }
+    ]);
+    assert.deepEqual(tokenize('REM 123'), [
+        { kind: 'comment', text: 'REM 123', offset: 0 }
+    ]);
+});
+
+test('only ASCII decimal digits are recognized in this slice', () => {
+    assert.deepEqual(tokenize('１２٣'), [
+        { kind: 'other', text: '１', offset: 0 },
+        { kind: 'other', text: '２', offset: 1 },
+        { kind: 'other', text: '٣', offset: 2 }
+    ]);
+});
+
+test('unsupported numeric forms retain separate components', () => {
+    assert.deepEqual(tokenize('12.5 1E3 42UL 1_000 &HFF'), [
+        { kind: 'number', text: '12', offset: 0 },
+        { kind: 'other', text: '.', offset: 2 },
+        { kind: 'number', text: '5', offset: 3 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'number', text: '1', offset: 5 },
+        { kind: 'word', text: 'E3', offset: 6 },
+        { kind: 'whitespace', text: ' ', offset: 8 },
+        { kind: 'number', text: '42', offset: 9 },
+        { kind: 'word', text: 'UL', offset: 11 },
+        { kind: 'whitespace', text: ' ', offset: 13 },
+        { kind: 'number', text: '1', offset: 14 },
+        { kind: 'word', text: '_000', offset: 15 },
+        { kind: 'whitespace', text: ' ', offset: 19 },
+        { kind: 'other', text: '&', offset: 20 },
+        { kind: 'word', text: 'HFF', offset: 21 }
     ]);
 });

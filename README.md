@@ -30,6 +30,8 @@ Bracketed-name recognition follows the ASCII subset of the [VB lexical grammar](
 
 Case-insensitive `REM` comments are recognized at the start of a physical line, after `:`, or after spaces/tabs following code. The keyword must be followed by a space, tab, newline or end of input. The comment token includes the keyword and all remaining text before CR/LF; `_` does not continue it onto the next line. This supports the standalone and trailing forms in Microsoft's [REM documentation](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/rem-statement). Member access through `.` or `!` (including intervening spaces/tabs), bracketed names, strings and apostrophe comments are excluded. Non-ASCII separators, a leading BOM before REM, and XML/interpolation contexts are not recognized by this rule.
 
+Consecutive ASCII decimal digits are grouped into `number` tokens, retaining leading zeros and exact text without numeric conversion or range validation. Signs and punctuation remain separate. Digits inside recognized identifiers, strings and comments keep their existing token boundaries. This implements the digit-run portion of the [VB integer literal grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/lexical-grammar). Numeric support is incomplete: fractions, exponents, suffixes, digit separators, base prefixes and date literals may span multiple tokens (for example, `12.5` is `12`, `.`, `5`). A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
+
 This is a foundation for adding safe formatting rules in small slices, not a working production formatter. No runtime npm dependencies. Development dependencies are pinned by the tracked package-lock.json. The extension identifier is `basicnullification.vbnet-formatter`.
 
 ## Foundation validation
@@ -48,4 +50,4 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 ## Next step
 
-Complete the host smoke tests and take numeric literal tokenization as the next tokenizer slice, starting with decimal integers. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
+Complete the host smoke tests and extend decimal integer tokenization to integral type suffixes as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.

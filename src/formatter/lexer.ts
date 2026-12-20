@@ -6,6 +6,7 @@ export type TokenKind =
     | 'string'
     | 'comment'
     | 'bracketedIdentifier'
+    | 'number'
     | 'word'
     | 'other';
 
@@ -72,6 +73,13 @@ export function tokenize(source: string): Token[] {
                 kind = 'other';
                 index++;
             }
+        } else if (/[0-9]/.test(ch)) {
+            // First numeric slice: ASCII decimal digits only. Keep raw text;
+            // signs, suffixes and other numeric forms are not handled here.
+            kind = 'number';
+            do {
+                index++;
+            } while (/[0-9]/.test(source.charAt(index)));
         } else if (/[A-Za-z_]/.test(ch)) {
             kind = 'word';
             while (
