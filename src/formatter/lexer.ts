@@ -22,6 +22,7 @@ const wordStart = /[\p{L}\p{Nl}\p{Pc}]/u;
 const wordPart = /[\p{L}\p{Nl}\p{Pc}\p{Nd}\p{Mn}\p{Mc}\p{Cf}]/u;
 const whitespace = /[\p{Zs}\t]/u;
 const lineTerminator = /[\r\n\u2028\u2029]/;
+const singleQuote = /['\u2018\u2019]/;
 
 export function tokenize(source: string): Token[] {
     const tokens: Token[] = [];
@@ -38,7 +39,7 @@ export function tokenize(source: string): Token[] {
         } else if (whitespace.test(ch)) {
             kind = 'whitespace';
             while (whitespace.test(source.charAt(index))) index++;
-        } else if (ch === "'") {
+        } else if (singleQuote.test(ch)) {
             kind = 'comment';
             while (
                 index < source.length &&
@@ -75,6 +76,7 @@ export function tokenize(source: string): Token[] {
                 (afterSuffix === '' ||
                     whitespace.test(afterSuffix) ||
                     lineTerminator.test(afterSuffix) ||
+                    singleQuote.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             ) {
                 kind = 'character';
@@ -259,6 +261,7 @@ export function tokenize(source: string): Token[] {
                 (afterSuffix === '' ||
                     whitespace.test(afterSuffix) ||
                     lineTerminator.test(afterSuffix) ||
+                    singleQuote.test(afterSuffix) ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
             )
                 index += suffixLength;

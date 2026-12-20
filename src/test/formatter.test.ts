@@ -25,6 +25,10 @@ const preservationCases = [
         name: 'escaped quotes and comments',
         source: 'Dim s = "it\'s ""VB""" \' café'
     },
+    {
+        name: 'Unicode apostrophe comments and recovery',
+        source: 'Dim x = 42UL\u2018"😀" _\r\n"a"c\u2019[名] REM\u2028\u2018\u2019\nDim s = "\u2018text\u2019"\r'
+    },
     { name: 'unterminated string', source: 'Dim s = "unfinished\r\nDim x = 1' },
     {
         name: 'character literals and unsupported contents',
@@ -1460,6 +1464,132 @@ test('tokenization preserves every source code unit and offset', () => {
         offset += token.text.length;
     }
     assert.equal(offset, source.length);
+});
+
+test('all supported apostrophe markers start opaque comments anywhere on a line', () => {
+    for (const marker of ["'", '\u2018', '\u2019']) {
+        for (const contents of [
+            '',
+            'text',
+            ' "😀" [Class] : REM _',
+            '\u2018\u2019'
+        ]) {
+            const comment = marker + contents;
+            for (const prefix of [
+                '',
+                '\t\u00A0',
+                'name',
+                '[名]',
+                '42',
+                ':',
+                '.'
+            ]) {
+                assert.deepEqual(tokenize(prefix + comment), [
+                    ...tokenize(prefix),
+                    { kind: 'comment', text: comment, offset: prefix.length }
+                ]);
+            }
+        }
+    }
+});
+
+test('Unicode apostrophe comments preserve exact UTF-16 offsets and newline recovery', () => {
+    for (const marker of ['\u2018', '\u2019']) {
+        for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+            assert.deepEqual(
+                tokenize('"😀"' + marker + 'x _' + newline + 'Next'),
+                [
+                    { kind: 'string', text: '"😀"', offset: 0 },
+                    { kind: 'comment', text: marker + 'x _', offset: 4 },
+                    { kind: 'newline', text: newline, offset: 8 },
+                    { kind: 'word', text: 'Next', offset: 8 + newline.length }
+                ]
+            );
+        }
+        for (const control of ['\u0085', '\v', '\f']) {
+            const source = marker + 'a' + control + 'b';
+            assert.deepEqual(tokenize(source), [
+                { kind: 'comment', text: source, offset: 0 }
+            ]);
+        }
+    }
+});
+
+test('numeric and character suffixes attach before Unicode apostrophe comments', () => {
+    for (const marker of ['\u2018', '\u2019']) {
+        const comment = marker + 'text';
+        for (const digits of ['001_234', '&H_FF', '&B_10', '&O_07']) {
+            for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
+                const literal = digits + suffix;
+                assert.deepEqual(tokenize(literal + comment), [
+                    { kind: 'number', text: literal, offset: 0 },
+                    { kind: 'comment', text: comment, offset: literal.length }
+                ]);
+            }
+        }
+        for (const digits of ['42', '1.25', '.5', '1_0.25e-0_2']) {
+            for (const suffix of [
+                'D',
+                'd',
+                'F',
+                'f',
+                'R',
+                'r',
+                '@',
+                '!',
+                '#'
+            ]) {
+                const literal = digits + suffix;
+                assert.deepEqual(tokenize(literal + comment), [
+                    { kind: 'number', text: literal, offset: 0 },
+                    { kind: 'comment', text: comment, offset: literal.length }
+                ]);
+            }
+        }
+        for (const literal of ['"a"c', '"é"C', '""""c']) {
+            assert.deepEqual(tokenize(literal + comment), [
+                { kind: 'character', text: literal, offset: 0 },
+                { kind: 'comment', text: comment, offset: literal.length }
+            ]);
+        }
+    }
+});
+
+test('Unicode apostrophes inside strings, characters and existing comments stay opaque', () => {
+    for (const marker of ['\u2018', '\u2019']) {
+        for (const [source, kind] of [
+            [`"a${marker}""b"`, 'string'],
+            [`"${marker}"c`, 'character'],
+            [`"open${marker}text`, 'string'],
+            [`'text${marker}text`, 'comment'],
+            [`REM text${marker}text`, 'comment']
+        ] as const) {
+            assert.deepEqual(tokenize(source), [
+                { kind, text: source, offset: 0 }
+            ]);
+        }
+    }
+});
+
+test('unsupported quote lookalikes do not start apostrophe comments', () => {
+    for (const marker of [
+        '`',
+        '\u201A',
+        '\u201B',
+        '\u2032',
+        '\uFF07',
+        '\u201C',
+        '\u201D'
+    ]) {
+        assert.deepEqual(tokenize(marker + 'text'), [
+            { kind: 'other', text: marker, offset: 0 },
+            { kind: 'word', text: 'text', offset: 1 }
+        ]);
+    }
+    // Modifier-letter apostrophe remains an identifier character (Unicode Lm).
+    assert.deepEqual(tokenize('a\u02BCb'), [
+        { kind: 'word', text: 'a\u02BCb', offset: 0 }
+    ]);
 });
 
 test('apostrophes and escaped quotes inside strings do not start comments', () => {
