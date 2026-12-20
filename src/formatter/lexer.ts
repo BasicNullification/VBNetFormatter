@@ -293,7 +293,17 @@ export function tokenize(source: string): Token[] {
             ) {
                 let end = index;
                 while (whitespace.test(source.charAt(end))) end++;
-                if (lineTerminator.test(source.charAt(end))) {
+                // VB 16.0 permits an apostrophe comment after the underscore.
+                // Look through it for a newline without absorbing the comment.
+                let terminator = end;
+                if (singleQuote.test(source.charAt(terminator))) {
+                    while (
+                        terminator < source.length &&
+                        !lineTerminator.test(source.charAt(terminator))
+                    )
+                        terminator++;
+                }
+                if (lineTerminator.test(source.charAt(terminator))) {
                     kind = 'lineContinuation';
                     index = end;
                 }

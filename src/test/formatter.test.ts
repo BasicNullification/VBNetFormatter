@@ -18,6 +18,10 @@ const preservationCases = [
         source: "Dim x = 1 + _\r\n\t2 +\u00A0_\u2003\u2028 3\nDim y = _\rDim z = _ ' later\n"
     },
     {
+        name: 'apostrophe comments after explicit continuations',
+        source: "Dim x = 1 + _ '😀 _\r\n2 +\u00A0_\u2003\u2018text\u20283 + _\u2019\nDim y = _ 'incomplete"
+    },
+    {
         name: 'Unicode line terminators and recovery',
         source: 'Dim x = 1F\u2028REM text _\u2029"open\u2028Dim [名] = "a"c\r\n'
     },
@@ -1540,9 +1544,6 @@ test('incomplete or unsupported continuations retain ordinary word tokens', () =
         ' _\u200C\n',
         ' _ +\n',
         ' _ :\n',
-        " _ ' comment\n",
-        ' _\u2018comment\n',
-        ' _\u2019comment\n',
         ' _ REM comment\n',
         '\uFEFF_\n',
         '\u200B_\n',
@@ -1566,6 +1567,142 @@ test('incomplete or unsupported continuations retain ordinary word tokens', () =
         { kind: 'whitespace', text: ' ', offset: 0 },
         { kind: 'word', text: '_', offset: 1 },
         { kind: 'whitespace', text: ' \t', offset: 2 }
+    ]);
+});
+
+test('apostrophe comments after continuations remain separate through every newline', () => {
+    for (const marker of ["'", '\u2018', '\u2019']) {
+        for (const padding of ['', ' ', '\t', '\u00A0\u2003\t']) {
+            for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+                for (const contents of ['', '😀 "quotes" [名] REM : _']) {
+                    const comment = marker + contents;
+                    const commentOffset = 3 + padding.length;
+                    const newlineOffset = commentOffset + comment.length;
+                    assert.deepEqual(
+                        tokenize('x _' + padding + comment + newline + 'Next'),
+                        [
+                            { kind: 'word', text: 'x', offset: 0 },
+                            { kind: 'whitespace', text: ' ', offset: 1 },
+                            {
+                                kind: 'lineContinuation',
+                                text: '_' + padding,
+                                offset: 2
+                            },
+                            {
+                                kind: 'comment',
+                                text: comment,
+                                offset: commentOffset
+                            },
+                            {
+                                kind: 'newline',
+                                text: newline,
+                                offset: newlineOffset
+                            },
+                            {
+                                kind: 'word',
+                                text: 'Next',
+                                offset: newlineOffset + newline.length
+                            }
+                        ]
+                    );
+                }
+            }
+        }
+    }
+});
+
+test('commented continuations accept all Zs whitespace and preserve UTF-16 offsets', () => {
+    for (const space of [
+        ' ',
+        '\t',
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000'
+    ]) {
+        assert.deepEqual(tokenize('"😀"' + space + '_' + space + "'é\r\n名"), [
+            { kind: 'string', text: '"😀"', offset: 0 },
+            { kind: 'whitespace', text: space, offset: 4 },
+            { kind: 'lineContinuation', text: '_' + space, offset: 5 },
+            { kind: 'comment', text: "'é", offset: 7 },
+            { kind: 'newline', text: '\r\n', offset: 9 },
+            { kind: 'word', text: '名', offset: 11 }
+        ]);
+    }
+});
+
+test('comments after continuation candidates require a physical terminator', () => {
+    for (const marker of ["'", '\u2018', '\u2019']) {
+        for (const contents of ['', '😀 _', '\u0085\v\f']) {
+            const comment = marker + contents;
+            assert.deepEqual(tokenize(' _\t' + comment), [
+                { kind: 'whitespace', text: ' ', offset: 0 },
+                { kind: 'word', text: '_', offset: 1 },
+                { kind: 'whitespace', text: '\t', offset: 2 },
+                { kind: 'comment', text: comment, offset: 3 }
+            ]);
+            assert.deepEqual(tokenize(' _' + comment + '\n'), [
+                { kind: 'whitespace', text: ' ', offset: 0 },
+                { kind: 'lineContinuation', text: '_', offset: 1 },
+                { kind: 'comment', text: comment, offset: 2 },
+                { kind: 'newline', text: '\n', offset: 2 + comment.length }
+            ]);
+        }
+    }
+});
+
+test('unsupported separators and tails do not turn commented underscores into continuations', () => {
+    for (const source of [
+        "_'text\n",
+        "x_'text\n",
+        " __'text\n",
+        " _name'text\n",
+        " _\u0301'text\n",
+        " _\u200C'text\n",
+        " _\u0085'text\n",
+        " _\uFEFF'text\n",
+        " _\v'text\n",
+        " _\f'text\n",
+        " _ + 'text\n",
+        " _ : 'text\n",
+        ' _ REM text\n',
+        ' _\u201Atext\n',
+        ' _\u201Btext\n',
+        ' _\uFF07text\n'
+    ]) {
+        const tokens = tokenize(source);
+        assert.ok(
+            tokens.every((token) => token.kind !== 'lineContinuation'),
+            source
+        );
+        assert.equal(tokens.map((token) => token.text).join(''), source);
+    }
+});
+
+test('comment lookahead preserves later continuations and opaque comment contents', () => {
+    assert.deepEqual(tokenize(" _' _ \"\n _\u2019 _\r\nREM _ 'text\n"), [
+        { kind: 'whitespace', text: ' ', offset: 0 },
+        { kind: 'lineContinuation', text: '_', offset: 1 },
+        { kind: 'comment', text: '\' _ "', offset: 2 },
+        { kind: 'newline', text: '\n', offset: 7 },
+        { kind: 'whitespace', text: ' ', offset: 8 },
+        { kind: 'lineContinuation', text: '_', offset: 9 },
+        { kind: 'comment', text: '\u2019 _', offset: 10 },
+        { kind: 'newline', text: '\r\n', offset: 13 },
+        { kind: 'comment', text: "REM _ 'text", offset: 15 },
+        { kind: 'newline', text: '\n', offset: 26 }
     ]);
 });
 
