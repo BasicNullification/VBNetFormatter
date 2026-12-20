@@ -42,7 +42,9 @@ Octal integers use a case-insensitive `&O` prefix and at least one ASCII digit `
 
 Unsuffixed decimal fractions such as `12.5`, `.5` and `1_234.50_00` are recognized as single `number` tokens. Recognition requires an ASCII digit immediately after the decimal point, consistent with the [VB floating-point grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/lexical-grammar). Single separators between digits are supported on either side of the point, and all zeros and digits remain unchanged. Signs stay separate. A trailing dot (`12.`) and member access (`12.ToString`) keep their existing boundaries. Base-prefixed and integrally suffixed numbers do not absorb fractional tails; adjacent unsupported components may still be tokenized separately (for example, `&HFF.5` becomes `&HFF` and `.5`).
 
-Numeric support is incomplete: floating-point suffixes (`D`, `F`, `R`, `@`, `!`, `#`), exponents, repeated separators and date literals may span multiple tokens (for example, `1.25E3` is `1.25` and `E3`). Fractional tokens do not absorb any suffix in this slice, including integral suffixes. A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
+Decimal integers and fractions can include an `E`/`e` exponent with an optional `+`/`-` and at least one ASCII digit, following the [VB exponent grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/lexical-grammar). Examples include `1E3`, `1.25e-2`, `.5E+1` and `1e1_000`; single separators between exponent digits retain their original spelling. Exponent signs stay inside the number while expression signs stay separate. Incomplete forms such as `1e+` keep `1`, `e` and `+` as separate tokens. Exponents are not attached to base-prefixed integers or integrally suffixed forms; hex `E` remains a hex digit. No exponent value is calculated or range-checked.
+
+Numeric support is incomplete: floating-point suffixes (`D`, `F`, `R`, `@`, `!`, `#`), repeated separators and date literals may span multiple tokens (for example, `1.25E3F` is `1.25E3` and `F`). Fractional and exponent tokens leave all suffixes separate, including integral suffixes. Unsupported tails retain their recognized prefix plus separate components. A `number` token alone does not establish a complete literal or a safe formatting boundary in unsupported syntax.
 
 This is a foundation for adding safe formatting rules in small slices, not a working production formatter. No runtime npm dependencies. Development dependencies are pinned by the tracked package-lock.json. The extension identifier is `basicnullification.vbnet-formatter`.
 
@@ -62,4 +64,4 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 ## Next step
 
-Complete the host smoke tests and take decimal exponent tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.
+Complete the host smoke tests and take floating-point suffix tokenization as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation. See the local roadmap and agent instructions.

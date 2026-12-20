@@ -59,6 +59,10 @@ const preservationCases = [
         source: 'Dim x = -001_234.50_00\r\nDim y = +.25\nDim z = 12.\r'
     },
     {
+        name: 'decimal exponents and incomplete exponent signs',
+        source: 'Dim x = -001_234.50e-0_2\r\nDim y = .5E+1\nDim z = 1e+\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -380,12 +384,12 @@ test('only ASCII decimal digits are recognized in this slice', () => {
 });
 
 test('unsupported numeric forms retain separate components', () => {
-    assert.deepEqual(tokenize('12.  1E3 42FD 1_bad &Q77'), [
+    assert.deepEqual(tokenize('12.  1E_ 42FD 1_bad &Q77'), [
         { kind: 'number', text: '12', offset: 0 },
         { kind: 'other', text: '.', offset: 2 },
         { kind: 'whitespace', text: '  ', offset: 3 },
         { kind: 'number', text: '1', offset: 5 },
-        { kind: 'word', text: 'E3', offset: 6 },
+        { kind: 'word', text: 'E_', offset: 6 },
         { kind: 'whitespace', text: ' ', offset: 8 },
         { kind: 'number', text: '42', offset: 9 },
         { kind: 'word', text: 'FD', offset: 11 },
@@ -988,7 +992,7 @@ test('trailing dots and member access retain their existing boundaries', () => {
     }
 });
 
-test('fractions leave all suffixes and exponents as separate components', () => {
+test('fractions leave all suffixes as separate components', () => {
     for (const tail of [
         'S',
         'I',
@@ -1003,9 +1007,7 @@ test('fractions leave all suffixes and exponents as separate components', () => 
         'R',
         '@',
         '!',
-        '#',
-        'E3',
-        'e-2'
+        '#'
     ]) {
         assert.deepEqual(tokenize(`1.25${tail}`), [
             { kind: 'number', text: '1.25', offset: 0 },
@@ -1055,6 +1057,129 @@ test('fractional tokens stop before line endings and comments remain opaque', ()
         ['"1.25"', 'string'],
         ["' .25", 'comment'],
         ['REM 1.25', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('decimal exponents preserve spelling, signs, zeros and digit separators', () => {
+    for (const source of [
+        '1E3',
+        '001e0003',
+        '1.25e-2',
+        '.5E+1',
+        '1_234.50_00e-0_2',
+        '1e1_000',
+        `1E${'123_'.repeat(1000)}456`
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('incomplete exponents retain the mantissa and fallback tokens', () => {
+    for (const mantissa of ['1', '1.25', '.5']) {
+        for (const tail of [
+            'E',
+            'e+',
+            'E-',
+            'E_2',
+            'e+_2',
+            'E--2',
+            'E 2',
+            'E２'
+        ]) {
+            assert.deepEqual(tokenize(`${mantissa}${tail}`), [
+                { kind: 'number', text: mantissa, offset: 0 },
+                ...tokenize(tail).map((token) => ({
+                    ...token,
+                    offset: mantissa.length + token.offset
+                }))
+            ]);
+        }
+    }
+});
+
+test('exponent tokens leave unsupported tails and suffixes separate', () => {
+    for (const tail of [
+        '_',
+        '__2',
+        '_F',
+        'E3',
+        'S',
+        'I',
+        'L',
+        'US',
+        'UI',
+        'UL',
+        '%',
+        '&',
+        'D',
+        'F',
+        'R',
+        '@',
+        '!',
+        '#'
+    ]) {
+        assert.deepEqual(tokenize(`1e2${tail}`), [
+            { kind: 'number', text: '1e2', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: 3 + token.offset
+            }))
+        ]);
+    }
+});
+
+test('exponent signs stay inside numbers while expression signs stay separate', () => {
+    assert.deepEqual(tokenize('"😀" -1.25e-02,+.5E+1'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '1.25e-02', offset: 6 },
+        { kind: 'other', text: ',', offset: 14 },
+        { kind: 'other', text: '+', offset: 15 },
+        { kind: 'number', text: '.5E+1', offset: 16 }
+    ]);
+});
+
+test('exponent scanning respects base-prefixed integers and member access', () => {
+    assert.deepEqual(tokenize('&H1E3 &B1E3 &O7E3'), [
+        { kind: 'number', text: '&H1E3', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 5 },
+        { kind: 'number', text: '&B1', offset: 6 },
+        { kind: 'word', text: 'E3', offset: 9 },
+        { kind: 'whitespace', text: ' ', offset: 11 },
+        { kind: 'number', text: '&O7', offset: 12 },
+        { kind: 'word', text: 'E3', offset: 15 }
+    ]);
+    assert.deepEqual(tokenize('1.E3'), [
+        { kind: 'number', text: '1', offset: 0 },
+        { kind: 'other', text: '.', offset: 1 },
+        { kind: 'word', text: 'E3', offset: 2 }
+    ]);
+});
+
+test('exponent scanning stops before line endings without consuming incomplete signs', () => {
+    for (const eol of ['\r\n', '\r', '\n']) {
+        assert.deepEqual(tokenize(`1e+${eol}2E3`), [
+            { kind: 'number', text: '1', offset: 0 },
+            { kind: 'word', text: 'e', offset: 1 },
+            { kind: 'other', text: '+', offset: 2 },
+            { kind: 'newline', text: eol, offset: 3 },
+            { kind: 'number', text: '2E3', offset: 3 + eol.length }
+        ]);
+    }
+});
+
+test('exponent text in identifiers, strings and comments remains opaque', () => {
+    for (const [source, kind] of [
+        ['value1E3', 'word'],
+        ['[value1E3]', 'bracketedIdentifier'],
+        ['"1.25e-2"', 'string'],
+        ["' .5E+1", 'comment'],
+        ['REM 1E3', 'comment']
     ] as const) {
         assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
     }

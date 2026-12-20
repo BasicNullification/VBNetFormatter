@@ -123,6 +123,26 @@ export function tokenize(source: string): Token[] {
                 );
             }
 
+            let exponent = false;
+            if (!prefixed && /[Ee]/.test(source.charAt(index))) {
+                let exponentDigits = index + 1;
+                if (/[+-]/.test(source.charAt(exponentDigits)))
+                    exponentDigits++;
+                // Commit only after a digit, leaving incomplete E/sign text
+                // available to the normal word/punctuation fallback.
+                if (/[0-9]/.test(source.charAt(exponentDigits))) {
+                    exponent = true;
+                    index = exponentDigits;
+                    do {
+                        index++;
+                    } while (
+                        /[0-9]/.test(source.charAt(index)) ||
+                        (source.charAt(index) === '_' &&
+                            /[0-9]/.test(source.charAt(index + 1)))
+                    );
+                }
+            }
+
             let suffixLength = 0;
             if (/^(US|UI|UL)$/i.test(source.slice(index, index + 2)))
                 suffixLength = 2;
@@ -132,6 +152,7 @@ export function tokenize(source: string): Token[] {
             // an identifier, malformed suffix or unsupported Unicode text.
             if (
                 !fractional &&
+                !exponent &&
                 suffixLength > 0 &&
                 (afterSuffix === '' ||
                     /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
