@@ -35,6 +35,10 @@ const preservationCases = [
         source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n'
     },
     {
+        name: 'decimal integral suffixes',
+        source: 'Dim n = -00042uL\r\nDim m = 12% : Dim k = 34&\nREM 99US\r'
+    },
+    {
         name: 'directives',
         source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
     },
@@ -356,7 +360,7 @@ test('only ASCII decimal digits are recognized in this slice', () => {
 });
 
 test('unsupported numeric forms retain separate components', () => {
-    assert.deepEqual(tokenize('12.5 1E3 42UL 1_000 &HFF'), [
+    assert.deepEqual(tokenize('12.5 1E3 42FD 1_000 &HFF'), [
         { kind: 'number', text: '12', offset: 0 },
         { kind: 'other', text: '.', offset: 2 },
         { kind: 'number', text: '5', offset: 3 },
@@ -365,12 +369,144 @@ test('unsupported numeric forms retain separate components', () => {
         { kind: 'word', text: 'E3', offset: 6 },
         { kind: 'whitespace', text: ' ', offset: 8 },
         { kind: 'number', text: '42', offset: 9 },
-        { kind: 'word', text: 'UL', offset: 11 },
+        { kind: 'word', text: 'FD', offset: 11 },
         { kind: 'whitespace', text: ' ', offset: 13 },
         { kind: 'number', text: '1', offset: 14 },
         { kind: 'word', text: '_000', offset: 15 },
         { kind: 'whitespace', text: ' ', offset: 19 },
         { kind: 'other', text: '&', offset: 20 },
         { kind: 'word', text: 'HFF', offset: 21 }
+    ]);
+});
+
+test('decimal integral suffixes preserve all supported spellings', () => {
+    for (const suffix of [
+        'S',
+        'I',
+        'L',
+        'US',
+        'UI',
+        'UL',
+        's',
+        'i',
+        'l',
+        'us',
+        'ui',
+        'ul',
+        'uS',
+        'Ui',
+        'uL',
+        '%',
+        '&'
+    ]) {
+        const source = `00042${suffix}`;
+        assert.deepEqual(tokenize(source), [
+            { kind: 'number', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('integral suffixes stop before supported separators and punctuation', () => {
+    for (const suffix of ['S', 'I', 'L', 'US', 'UI', 'UL', '%', '&']) {
+        for (const tail of [
+            ' ',
+            '\t',
+            '\r\n',
+            '\r',
+            '\n',
+            ',',
+            ')',
+            '.',
+            '+',
+            '-',
+            '*',
+            '/',
+            '\\',
+            '^',
+            '=',
+            '<',
+            '>',
+            ':'
+        ]) {
+            const number = `12${suffix}`;
+            assert.deepEqual(tokenize(`${number}${tail}`), [
+                { kind: 'number', text: number, offset: 0 },
+                ...tokenize(tail).map((token) => ({
+                    ...token,
+                    offset: number.length + token.offset
+                }))
+            ]);
+        }
+    }
+});
+
+test('suffix-like prefixes and unsupported suffixes keep separate tokens', () => {
+    for (const tail of [
+        'ULong',
+        'UI2',
+        'US_name',
+        'U',
+        'UU',
+        'SI',
+        'LL',
+        'ULUL',
+        'Sé',
+        'S\u0301',
+        'S１',
+        'S\u00A0',
+        'S%',
+        '%I',
+        '&2',
+        'D',
+        'F',
+        'R',
+        '@',
+        '!',
+        '#',
+        '$'
+    ]) {
+        assert.deepEqual(tokenize(`42${tail}`), [
+            { kind: 'number', text: '42', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: 2 + token.offset
+            }))
+        ]);
+    }
+});
+
+test('suffix recognition preserves signs, UTF-16 offsets and comment boundaries', () => {
+    assert.deepEqual(tokenize('"😀" -12uL\r\n34%\'x'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'other', text: '-', offset: 5 },
+        { kind: 'number', text: '12uL', offset: 6 },
+        { kind: 'newline', text: '\r\n', offset: 10 },
+        { kind: 'number', text: '34%', offset: 12 },
+        { kind: 'comment', text: "'x", offset: 15 }
+    ]);
+});
+
+test('suffix text inside identifiers, strings and comments stays opaque', () => {
+    for (const [source, kind] of [
+        ['value42UL', 'word'],
+        ['[value42UL]', 'bracketedIdentifier'],
+        ['"42UL 12% 34&"', 'string'],
+        ["'42UL 12% 34&", 'comment'],
+        ['REM 42UL 12% 34&', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('whitespace separates suffix-like words and concatenation operators', () => {
+    assert.deepEqual(tokenize('42 UL & 2'), [
+        { kind: 'number', text: '42', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 2 },
+        { kind: 'word', text: 'UL', offset: 3 },
+        { kind: 'whitespace', text: ' ', offset: 5 },
+        { kind: 'other', text: '&', offset: 6 },
+        { kind: 'whitespace', text: ' ', offset: 7 },
+        { kind: 'number', text: '2', offset: 8 }
     ]);
 });

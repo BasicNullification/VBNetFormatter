@@ -74,12 +74,26 @@ export function tokenize(source: string): Token[] {
                 index++;
             }
         } else if (/[0-9]/.test(ch)) {
-            // First numeric slice: ASCII decimal digits only. Keep raw text;
-            // signs, suffixes and other numeric forms are not handled here.
+            // Keep raw decimal text, including an optional integral suffix.
+            // Other numeric forms still have only component tokenization.
             kind = 'number';
             do {
                 index++;
             } while (/[0-9]/.test(source.charAt(index)));
+
+            let suffixLength = 0;
+            if (/^(US|UI|UL)$/i.test(source.slice(index, index + 2)))
+                suffixLength = 2;
+            else if (/^[SIL%&]$/i.test(source.charAt(index))) suffixLength = 1;
+            const afterSuffix = source.charAt(index + suffixLength);
+            // Require a supported boundary rather than consuming a prefix of
+            // an identifier, malformed suffix or unsupported Unicode text.
+            if (
+                suffixLength > 0 &&
+                (afterSuffix === '' ||
+                    /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
+            )
+                index += suffixLength;
         } else if (/[A-Za-z_]/.test(ch)) {
             kind = 'word';
             while (
