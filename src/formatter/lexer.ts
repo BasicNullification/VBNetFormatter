@@ -275,7 +275,7 @@ export function tokenize(source: string): Token[] {
                 index += character.length;
             }
 
-            // Limit REM recognition to unambiguous ASCII-separated forms.
+            // Limit REM recognition to unambiguous whitespace-separated forms.
             // A spaced member access (obj. Rem) must not become a comment.
             const previous = tokens.at(-1);
             const beforeWhitespace =
@@ -283,8 +283,7 @@ export function tokenize(source: string): Token[] {
             const separated =
                 previous === undefined ||
                 previous.kind === 'newline' ||
-                (previous.kind === 'whitespace' &&
-                    /^[ \t]+$/.test(previous.text)) ||
+                previous.kind === 'whitespace' ||
                 previous.text === ':';
             const next = source.charAt(index);
             if (
@@ -292,7 +291,9 @@ export function tokenize(source: string): Token[] {
                 separated &&
                 beforeWhitespace?.text !== '.' &&
                 beforeWhitespace?.text !== '!' &&
-                (next === '' || /[ \t]/.test(next) || lineTerminator.test(next))
+                (next === '' ||
+                    whitespace.test(next) ||
+                    lineTerminator.test(next))
             ) {
                 kind = 'comment';
                 while (

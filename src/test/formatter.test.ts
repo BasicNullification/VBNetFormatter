@@ -39,6 +39,10 @@ const preservationCases = [
         source: '\tReM 😀 "text" [Class] : _\r\nDim x = 1 REM trailing\rREM\n'
     },
     {
+        name: 'Unicode-separated REM comments',
+        source: '\u00A0ReM\u2003"😀" _\u2028Dim x = 1\u3000REM\u202Ftext\r\n'
+    },
+    {
         name: 'numeric and date literals',
         source: 'Dim n = &HFFUL : Dim d = #12/19/2026#'
     },
@@ -1050,20 +1054,79 @@ test('Unicode spaces remain opaque in literals and comments', () => {
     }
 });
 
-test('Unicode whitespace does not extend the ASCII REM separator subset', () => {
+test('Unicode whitespace separates REM from code and comment contents', () => {
+    for (const space of [
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000',
+        ' \u2003\t'
+    ]) {
+        for (const prefix of ['', space, 'x' + space, ':' + space]) {
+            const comment = 'ReM' + space + '"😀" [名] : _';
+            assert.deepEqual(tokenize(prefix + comment), [
+                ...tokenize(prefix),
+                { kind: 'comment', text: comment, offset: prefix.length }
+            ]);
+        }
+    }
+});
+
+test('Unicode REM spacing preserves UTF-16 offsets and line recovery', () => {
+    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+        assert.deepEqual(
+            tokenize('"😀"\u00A0REM\u2003x _' + newline + 'Next'),
+            [
+                { kind: 'string', text: '"😀"', offset: 0 },
+                { kind: 'whitespace', text: '\u00A0', offset: 4 },
+                { kind: 'comment', text: 'REM\u2003x _', offset: 5 },
+                { kind: 'newline', text: newline, offset: 12 },
+                { kind: 'word', text: 'Next', offset: 12 + newline.length }
+            ]
+        );
+    }
+});
+
+test('Unicode REM spacing retains member-access and identifier exclusions', () => {
     for (const source of [
-        '\u00A0REM text',
-        ' \u2003\tREM text',
-        'x\u3000REM text',
-        'REM\u00A0text',
         'obj.\u00A0 REM text',
-        'obj!\u2003REM text'
+        'obj!\u2003REM text',
+        'obj\u00A0.\u3000REM\u2003text',
+        'REMé\u00A0text',
+        'REM\u0301\u00A0text',
+        'REM\u200C\u00A0text',
+        '[REM]\u00A0text',
+        'REM:\u00A0text',
+        '\uFEFFREM\u00A0text',
+        '\u200BREM\u00A0text',
+        'REM\u0085text',
+        'REM\vtext',
+        'REM\ftext'
     ]) {
         assert.ok(tokenize(source).every((token) => token.kind !== 'comment'));
     }
-    assert.deepEqual(tokenize('REM \u00A0text'), [
-        { kind: 'comment', text: 'REM \u00A0text', offset: 0 }
-    ]);
+});
+
+test('Unicode-separated REM text stays opaque inside strings and comments', () => {
+    for (const [source, kind] of [
+        ['"REM\u00A0text"', 'string'],
+        ["'REM\u2003text", 'comment'],
+        ['REM\u3000REM\u00A0text', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
 });
 
 test('Unicode whitespace does not extend literal or suffix boundaries', () => {
@@ -1344,7 +1407,6 @@ test('REM-like names and unsupported boundaries do not start comments', () => {
         'REM$ value',
         'REM: value',
         'REM"value"',
-        'REM\u00A0value',
         'obj.Rem value',
         'obj. Rem value',
         'obj!Rem value',
