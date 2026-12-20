@@ -1,6 +1,13 @@
 node_modules/
 dist/
+obj/
 .vs/
 *.vsix
 *.user
 *.zip
+
+# Share the extension debug setup even when .vscode is globally ignored.
+!.vscode/
+.vscode/*
+!.vscode/launch.json
+!.vscode/tasks.json
