@@ -4,6 +4,7 @@ export type TokenKind =
     | 'whitespace'
     | 'newline'
     | 'string'
+    | 'character'
     | 'comment'
     | 'bracketedIdentifier'
     | 'number'
@@ -44,6 +45,8 @@ export function tokenize(source: string): Token[] {
                 index++;
         } else if (ch === '"') {
             kind = 'string';
+            let closed = false;
+            let characterCount = 0;
             index++;
             while (
                 index < source.length &&
@@ -51,8 +54,26 @@ export function tokenize(source: string): Token[] {
             ) {
                 if (source.charAt(index) === '"') {
                     index++;
-                    if (source.charAt(index) !== '"') break;
+                    if (source.charAt(index) !== '"') {
+                        closed = true;
+                        break;
+                    }
                 }
+                characterCount++;
+                index++;
+            }
+            // Recognize a single BMP character or an escaped quote. Keep
+            // unsupported contents and suffix boundaries as string + fallback.
+            const afterSuffix = source.charAt(index + 1);
+            if (
+                closed &&
+                characterCount === 1 &&
+                !/[\u2028\u2029\uD800-\uDFFF]/.test(source.charAt(start + 1)) &&
+                /^[Cc]$/.test(source.charAt(index)) &&
+                (afterSuffix === '' ||
+                    /[ \t\r\n(),.:+\-*/\\^=<>'"]/.test(afterSuffix))
+            ) {
+                kind = 'character';
                 index++;
             }
         } else if (ch === '[') {

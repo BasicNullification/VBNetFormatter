@@ -19,6 +19,10 @@ const preservationCases = [
     },
     { name: 'unterminated string', source: 'Dim s = "unfinished\r\nDim x = 1' },
     {
+        name: 'character literals and unsupported contents',
+        source: 'Dim a = "é"c\r\nDim q = """"C\nDim x = "😀"c\rDim y = ""c'
+    },
+    {
         name: 'bracketed identifiers and REM',
         source: '[Class] = 1 : REM "comment"'
     },
@@ -132,6 +136,154 @@ test('an unterminated string stops before a newline', () => {
         { kind: 'string', text: '"open', offset: 0 },
         { kind: 'newline', text: '\r\n', offset: 5 },
         { kind: 'word', text: 'Next', offset: 7 }
+    ]);
+});
+
+test('character literals preserve casing, BMP contents and escaped quotes', () => {
+    for (const content of [
+        'A',
+        'é',
+        '日',
+        ' ',
+        '\t',
+        "'",
+        '[',
+        '1',
+        '\u0301',
+        '\u0000',
+        '""'
+    ]) {
+        for (const suffix of ['C', 'c']) {
+            const source = `"${content}"${suffix}`;
+            assert.deepEqual(tokenize(source), [
+                { kind: 'character', text: source, offset: 0 }
+            ]);
+        }
+    }
+});
+
+test('character suffixes stop before supported separators and punctuation', () => {
+    for (const suffix of ['C', 'c']) {
+        for (const boundary of [
+            ' ',
+            '\t',
+            '\r',
+            '\n',
+            '\r\n',
+            '(',
+            ')',
+            ',',
+            '.',
+            ':',
+            '+',
+            '-',
+            '*',
+            '/',
+            '\\',
+            '^',
+            '=',
+            '<',
+            '>',
+            "'comment",
+            '"text"'
+        ]) {
+            const literal = `"a"${suffix}`;
+            assert.deepEqual(tokenize(literal + boundary), [
+                { kind: 'character', text: literal, offset: 0 },
+                ...tokenize(boundary).map((token) => ({
+                    ...token,
+                    offset: literal.length + token.offset
+                }))
+            ]);
+        }
+    }
+});
+
+test('unsupported character suffix boundaries retain separate tokens', () => {
+    for (const tail of [
+        'Class',
+        'c2',
+        'C_name',
+        'Cc',
+        'Cé',
+        'C\u0301',
+        'C１',
+        'C\u00A0',
+        'C?',
+        'C!',
+        'C#',
+        'C$',
+        'C&',
+        'C['
+    ]) {
+        assert.deepEqual(tokenize(`"a"${tail}`), [
+            { kind: 'string', text: '"a"', offset: 0 },
+            ...tokenize(tail).map((token) => ({
+                ...token,
+                offset: 3 + token.offset
+            }))
+        ]);
+    }
+});
+
+test('empty, multi-character and unsupported Unicode contents remain strings', () => {
+    for (const literal of [
+        '""',
+        '"ab"',
+        '"e\u0301"',
+        '"😀"',
+        '"\uD800"',
+        '"\uDC00"',
+        '"\u2028"',
+        '"\u2029"',
+        '"a"""',
+        '""""""'
+    ]) {
+        assert.deepEqual(tokenize(literal + 'c'), [
+            { kind: 'string', text: literal, offset: 0 },
+            { kind: 'word', text: 'c', offset: literal.length }
+        ]);
+    }
+});
+
+test('incomplete character candidates recover at each physical newline', () => {
+    for (const newline of ['\r\n', '\r', '\n']) {
+        assert.deepEqual(tokenize('"a' + newline + '"b"c'), [
+            { kind: 'string', text: '"a', offset: 0 },
+            { kind: 'newline', text: newline, offset: 2 },
+            { kind: 'character', text: '"b"c', offset: 2 + newline.length }
+        ]);
+    }
+    for (const source of ['"', '"a', '"ac', '"""c']) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'string', text: source, offset: 0 }
+        ]);
+    }
+});
+
+test('character tokens preserve UTF-16 offsets, member access and comments', () => {
+    assert.deepEqual(tokenize('"😀" "é"c.ToString()\'"a"c'), [
+        { kind: 'string', text: '"😀"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 4 },
+        { kind: 'character', text: '"é"c', offset: 5 },
+        { kind: 'other', text: '.', offset: 9 },
+        { kind: 'word', text: 'ToString', offset: 10 },
+        { kind: 'other', text: '(', offset: 18 },
+        { kind: 'other', text: ')', offset: 19 },
+        { kind: 'comment', text: '\'"a"c', offset: 20 }
+    ]);
+    assert.deepEqual(tokenize('REM "a"c'), [
+        { kind: 'comment', text: 'REM "a"c', offset: 0 }
+    ]);
+});
+
+test('ordinary strings and whitespace-separated character suffixes stay separate', () => {
+    assert.deepEqual(tokenize('"a" c """a""c"'), [
+        { kind: 'string', text: '"a"', offset: 0 },
+        { kind: 'whitespace', text: ' ', offset: 3 },
+        { kind: 'word', text: 'c', offset: 4 },
+        { kind: 'whitespace', text: ' ', offset: 5 },
+        { kind: 'string', text: '"""a""c"', offset: 6 }
     ]);
 });
 
