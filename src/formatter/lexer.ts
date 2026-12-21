@@ -102,6 +102,16 @@ export function tokenize(source: string): Token[] {
 				else if (!hasEnd && source.slice(end, end + 6).toLowerCase() === 'elseif') keywordLength = 6;
 				else if (!hasEnd && source.slice(end, end + 4).toLowerCase() === 'else') keywordLength = 4;
 				else if (source.slice(end, end + 2).toLowerCase() === 'if') keywordLength = 2;
+				else if (!hasEnd) {
+					let actionLength = 0;
+					if (source.slice(end, end + 6).toLowerCase() === 'enable') actionLength = 6;
+					else if (source.slice(end, end + 7).toLowerCase() === 'disable') actionLength = 7;
+					if (actionLength > 0 && whitespace.test(source.charAt(end + actionLength))) {
+						let warningStart = end + actionLength;
+						while (whitespace.test(source.charAt(warningStart))) warningStart++;
+						if (source.slice(warningStart, warningStart + 7).toLowerCase() === 'warning') keywordLength = warningStart - end + 7;
+					}
+				}
 				if (keywordLength > 0) {
 					end += keywordLength;
 					const next = source.charAt(end);

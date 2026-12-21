@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'warning directive headers and incomplete code lists',
+		source: "\t#\u00A0dIsAbLe\u2003WaRnInG BC42024, BC42356\u2019😀\r\nDim x = 1\u2028#Enable Warning\n#Disable Warning BC42024, _ 'more\rBC42356\n#Enable Warn"
+	},
+	{
 		name: 'external checksum headers and incomplete arguments',
 		source: '\t#\u00A0eXtErNaLcHeCkSuM("😀.vb", "{id}", "00aF")\r\n#ExternalChecksum("x", _ \'later\u2028"id", "sum")\n#ExternalChecksum("open\r'
 	},
@@ -430,7 +434,7 @@ test('unsupported region header shapes retain hash and component tokens', () => 
 		'#\u0085Region',
 		'#End\vRegion',
 		'#End\fRegion',
-		'#Enable Warning BC42024'
+		'#UnknownDirective'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -538,7 +542,7 @@ test('conditional constant header prefixes and unsupported directives retain fal
 		'#\vConst',
 		'#\fConst',
 		'#End Const x = 1',
-		'#Enable Warning BC42024'
+		'#UnknownDirective'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -642,7 +646,7 @@ test('unsupported branch header shapes retain hash and component fallback', () =
 		'#End\fIf',
 		'#\u200BIf',
 		'#\u0085Else',
-		'#Enable Warning BC42024'
+		'#UnknownDirective'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -732,7 +736,7 @@ test('unsupported external source header forms retain hash and component tokens'
 		'#End\fExternalSource',
 		'#\u200BExternalSource',
 		'#\u0085ExternalSource',
-		'#Enable Warning BC42024',
+		'#UnknownDirective',
 		'#End ExternalChecksum'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
@@ -834,7 +838,7 @@ test('unsupported external checksum prefixes and closing forms retain fallback',
 		'#\u0085ExternalChecksum',
 		'#\vExternalChecksum',
 		'#\fExternalChecksum',
-		'#Enable Warning BC42024'
+		'#UnknownDirective'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -864,6 +868,104 @@ test('external checksum headers preserve incomplete and continued argument recov
 				...tokenize(tail + newline).map((token) => ({ ...token, offset: token.offset + header.length })),
 				{ kind: 'directive', text: header, offset: header.length + tail.length + newline.length }
 			]);
+		}
+	}
+});
+
+test('warning directive headers preserve casing and supported boundaries', () => {
+	for (const keyword of ['Enable Warning', 'enable warning', 'eNaBlE\u2003WaRnInG', 'Disable Warning', 'DISABLE\tWARNING']) {
+		for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+			const header = '#' + afterHash + keyword;
+			for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '\u2028', '\u2029', "'text", '\u2018text', '\u2019text', '"text"', '\u201Ctext\u201D', ' BC42024, BC42356']) {
+				assert.deepEqual(tokenize(header + tail), [{ kind: 'directive', text: header, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + header.length }))]);
+			}
+		}
+	}
+});
+
+test('warning directive headers accept every Zs separator and tab', () => {
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		for (const action of ['Enable', 'Disable']) {
+			const header = '#' + space + action + space + 'Warning';
+			assert.deepEqual(tokenize(space + header), [
+				{ kind: 'whitespace', text: space, offset: 0 },
+				{ kind: 'directive', text: header, offset: 1 }
+			]);
+		}
+	}
+});
+
+test('warning directive code lists and comments preserve exact UTF-16 offsets', () => {
+	assert.deepEqual(tokenize('#Disable Warning BC42024, BC42356\u2019😀\r\n#Enable Warning'), [
+		{ kind: 'directive', text: '#Disable Warning', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 16 },
+		{ kind: 'word', text: 'BC42024', offset: 17 },
+		{ kind: 'other', text: ',', offset: 24 },
+		{ kind: 'whitespace', text: ' ', offset: 25 },
+		{ kind: 'word', text: 'BC42356', offset: 26 },
+		{ kind: 'comment', text: '\u2019😀', offset: 33 },
+		{ kind: 'newline', text: '\r\n', offset: 36 },
+		{ kind: 'directive', text: '#Enable Warning', offset: 38 }
+	]);
+});
+
+test('unsupported warning directive shapes retain hash and component fallback', () => {
+	for (const source of [
+		'#Enable',
+		'#Disable',
+		'#Enable Warn',
+		'#EnableWarning',
+		'#DisableWarnings',
+		'#Enable Region',
+		'#End Enable Warning',
+		'#End Disable Warning',
+		'#Enable Warningé',
+		'#Enable Warning\u0301',
+		'#Enable Warning\u200C',
+		'#Enable Warning１',
+		'#Enable Warning_',
+		'#Enable Warning(',
+		'#Disable Warning,',
+		'#Disable Warning:',
+		'#Enable\uFEFFWarning',
+		'#Disable\u200BWarning',
+		'#Enable\u0085Warning',
+		'#Enable\vWarning',
+		'#Disable\fWarning',
+		'#\uFEFFEnable Warning',
+		'#UnknownDirective'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('warning headers require physical line starts and remain opaque in literals and comments', () => {
+	for (const header of ['#Enable Warning', '#Disable Warning']) {
+		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+			assert.ok(tokenize(prefix + header).every((token) => token.kind !== 'directive'));
+		}
+		for (const [source, kind] of [
+			['"' + header + '"', 'string'],
+			['\u201C' + header + '\u201D', 'string'],
+			["'" + header, 'comment'],
+			['\u2018' + header, 'comment'],
+			['REM ' + header, 'comment']
+		] as const) {
+			assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('warning directives preserve incomplete lists and continuation recovery', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const header of ['#Enable Warning', '#Disable Warning']) {
+			for (const tail of [' BC42024,', ' "open', " BC42024, _ 'later"]) {
+				assert.deepEqual(tokenize(header + tail + newline + '#Enable Warning'), [
+					{ kind: 'directive', text: header, offset: 0 },
+					...tokenize(tail + newline).map((token) => ({ ...token, offset: token.offset + header.length })),
+					{ kind: 'directive', text: '#Enable Warning', offset: header.length + tail.length + newline.length }
+				]);
+			}
 		}
 	}
 });
