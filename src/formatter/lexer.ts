@@ -54,7 +54,7 @@ export function tokenize(source: string): Token[] {
 			kind = 'other';
 			index++;
 			let end = index + 1;
-			while (end < source.length && !lineTerminator.test(source.charAt(end))) {
+			interpolation: while (end < source.length && !lineTerminator.test(source.charAt(end))) {
 				const character = source.charAt(end);
 				if (doubleQuote.test(character)) {
 					if (character !== '"') break;
@@ -71,23 +71,28 @@ export function tokenize(source: string): Token[] {
 					else if (character === '{') {
 						end++;
 						while (whitespace.test(source.charAt(end))) end++;
-						const bracketed = source.charAt(end) === '[';
-						if (bracketed) end++;
-						const nameStart = end;
-						if (!wordStart.test(String.fromCodePoint(source.codePointAt(end) ?? 0))) break;
-						while (end < source.length) {
-							const part = String.fromCodePoint(source.codePointAt(end)!);
-							if (!wordPart.test(part)) break;
-							end += part.length;
-						}
-						// As with bracketed names, a leading connector needs
-						// another character. Keywords are not classified here.
-						if (/^\p{Pc}$/u.test(source.slice(nameStart, end))) break;
-						if (bracketed) {
-							if (source.charAt(end) !== ']') break;
+						// Scan one or more names separated by dots, without resolving them.
+						while (true) {
+							const bracketed = source.charAt(end) === '[';
+							if (bracketed) end++;
+							const nameStart = end;
+							if (!wordStart.test(String.fromCodePoint(source.codePointAt(end) ?? 0))) break interpolation;
+							while (end < source.length) {
+								const part = String.fromCodePoint(source.codePointAt(end)!);
+								if (!wordPart.test(part)) break;
+								end += part.length;
+							}
+							// A leading connector needs another character.
+							if (/^\p{Pc}$/u.test(source.slice(nameStart, end))) break interpolation;
+							if (bracketed) {
+								if (source.charAt(end) !== ']') break interpolation;
+								end++;
+							}
+							while (whitespace.test(source.charAt(end))) end++;
+							if (source.charAt(end) !== '.') break;
 							end++;
+							while (whitespace.test(source.charAt(end))) end++;
 						}
-						while (whitespace.test(source.charAt(end))) end++;
 						if (source.charAt(end) !== '}') break;
 						end++;
 					} else break;

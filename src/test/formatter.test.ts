@@ -7,6 +7,10 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{
+		name: 'dotted interpolation holes and incomplete chains',
+		source: '\uFEFFDim s = $"😀 {customer.[Address].City} { [\u{10400}２]\u2003.\tcafé }"\r\nDim x = $"{obj..Name}"\u2028Dim y = $"{obj.\n'
+	},
 	{ name: 'bracketed interpolation holes and incomplete names', source: '\uFEFFDim s = $"😀 {[Class]} { [\u{10400}２] } {{{[e\u0301]}}}"\r\nDim x = $"{[bad name]}"\u2028Dim y = $"{[open\n' },
 	{ name: 'simple identifier interpolation holes and incomplete expressions', source: '\uFEFFDim s = $"😀 { café } {{{\u{10400}２}}} {e\u0301}"\r\nDim x = $"{name + 1}"\u2028Dim y = $"{open\n' },
 	{ name: 'interpolation subsets and incomplete strings', source: '\uFEFFDim s = $"😀 {{name}} ""text"""\r\nDim t = $""\u2028Dim x = $"{name}"\nDim y = $"open\r' },
@@ -2382,7 +2386,7 @@ test('simple interpolation holes reject invalid names and unsupported expression
 		'[bad name]',
 		'name$',
 		'name!',
-		'obj.Name',
+		'obj..Name',
 		'obj!Name',
 		'F()',
 		'(name)',
@@ -2507,7 +2511,7 @@ test('malformed bracketed interpolation holes retain whole-candidate fallback', 
 		'[[name]]',
 		'[name]]',
 		'[name]$',
-		'[name].Value',
+		'[name]..Value',
 		'[name]()',
 		'[name],10',
 		'[name]:N2',
@@ -2559,6 +2563,155 @@ test('bracketed interpolation preserves exact offsets, opaque contents and suffi
 		{ kind: 'typeCharacter', text: '$', offset: 4 },
 		{ kind: 'string', text: '"{[Class]}"', offset: 5 }
 	]);
+});
+
+test('dotted interpolation holes retain mixed bracketed and Unicode name chains', () => {
+	for (const chain of [
+		'customer.Name',
+		'customer.Address.City',
+		'[customer].Name',
+		'customer.[Class]',
+		'[customer].[Address].[City]',
+		'Me.Name',
+		'Global.System.String.Empty',
+		'obj.REM',
+		'café.日本語',
+		'\u{10400}２.[e\u0301].a\u200Cb',
+		'_1.[‿名].\u2160'
+	]) {
+		const source = '$"{' + chain + '}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('dotted interpolation holes preserve every Zs separator and tab around dots', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const [before, after] of [
+			[space, ''],
+			['', space],
+			[space, space]
+		]) {
+			const source = '$"{' + space + '[obj]' + before + '.' + after + 'Name' + before + '.' + after + '[Value]' + space + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('dotted holes coexist with simple holes and escaped text', () => {
+	for (const text of ['{obj.Name}{plain}{[Class]}', '{{{obj.Name}}}', '""{obj.[Name]}"" {other.Value}', '{{obj.Name}} {obj.Name}', '{obj.Name}}}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('malformed dotted holes and unsupported expressions retain whole-candidate fallback', () => {
+	for (const chain of [
+		'.Name',
+		'obj.',
+		'obj. ',
+		'obj..Name',
+		'obj. .Name',
+		'obj.1',
+		'obj.２',
+		'obj._',
+		'_.Name',
+		'obj.[_]',
+		'obj.[]',
+		'obj.[Name',
+		'obj.[bad name]',
+		'obj.[Name]]',
+		'obj.\u0301name',
+		'obj.\uFEFFname',
+		'obj.😀',
+		'obj.\uD800',
+		'obj\u0085.Name',
+		'obj.\vName',
+		'obj.\fName',
+		'obj.Name$',
+		'obj$.Name',
+		'obj.Name()',
+		'obj.Name(Of T)',
+		'obj!Name',
+		'obj?.Name',
+		'obj.Name!Value',
+		'obj.Name + 1',
+		'obj.Name,10',
+		'obj.Name:N2',
+		'obj.<Name>',
+		'obj.@Name',
+		'obj...Name',
+		'obj.{Name}'
+	]) {
+		for (const prefix of ['', '{good.Name} ']) {
+			const source = '$"' + prefix + '{' + chain + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('incomplete dotted interpolation recovers at EOF and every physical newline', () => {
+	for (const source of ['$"{obj.', '$"{obj. ', '$"{obj.[', '$"{obj.[Name', '$"{obj.[Name]', '$"{obj.Name}', '$"{obj.Name} {other.']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 1';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('dotted interpolation preserves exact UTF-16 offsets and opaque contents', () => {
+	const literal = '$"😀 {[\u{10400}２].e\u0301}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const [source, kind] of [
+		['"$""{obj.Name}"""', 'string'],
+		['\'$"{obj.Name}"', 'comment'],
+		['REM $"{obj.Name}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{obj.Name}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{obj.Name}"', offset: 5 }
+	]);
+});
+
+test('long dotted interpolation chains scan without recursive parsing', () => {
+	const source = '$"{' + Array(2000).fill('[名]').join('.') + '}"';
+	assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
 });
 
 test('exclamation type characters precede ASCII digits without changing numeric scanning', () => {
