@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'external source headers and incomplete mappings',
+		source: '\t#\u00A0eXtErNaLsOuRcE(\u201C😀.vb\u201D, 001_000)\r\nDim x = 42#\u2028#End\u2003ExternalSource\u2019text\n#ExternalSource("open\r'
+	},
+	{
 		name: 'conditional branch headers and incomplete conditions',
 		source: '#If café = "😀" Then\r\nDim x = 1\n#ElseIf _ \'later\rTrue Then\u2028#Else\u2019text\nDim y = "open\r\n#End\u2003If\r#If unfinished ='
 	},
@@ -422,7 +426,7 @@ test('unsupported region header shapes retain hash and component tokens', () => 
 		'#\u0085Region',
 		'#End\vRegion',
 		'#End\fRegion',
-		'#ExternalSource("x", 1)'
+		'#ExternalChecksum("x", "id", "sum")'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -530,7 +534,7 @@ test('conditional constant header prefixes and unsupported directives retain fal
 		'#\vConst',
 		'#\fConst',
 		'#End Const x = 1',
-		'#ExternalSource("x", 1)'
+		'#ExternalChecksum("x", "id", "sum")'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -634,7 +638,7 @@ test('unsupported branch header shapes retain hash and component fallback', () =
 		'#End\fIf',
 		'#\u200BIf',
 		'#\u0085Else',
-		'#ExternalSource("x", 1)'
+		'#ExternalChecksum("x", "id", "sum")'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -668,6 +672,102 @@ test('conditional branch headers preserve incomplete condition and continuation 
 				]);
 			}
 		}
+	}
+});
+
+test('external source headers retain casing and supported keyword boundaries', () => {
+	for (const keyword of ['ExternalSource', 'externalsource', 'eXtErNaLsOuRcE', 'End ExternalSource', 'eNd\u2003EXTERNALSOURCE']) {
+		for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+			const header = '#' + afterHash + keyword;
+			for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '\u2028', '\u2029', "'text", '\u2018text', '\u2019text', '"text"', '\u201Ctext\u201D']) {
+				assert.deepEqual(tokenize(header + tail), [{ kind: 'directive', text: header, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + header.length }))]);
+			}
+		}
+	}
+});
+
+test('external source headers preserve parentheses, mapping arguments and UTF-16 offsets', () => {
+	assert.deepEqual(tokenize('#ExternalSource("😀", 30)\r\n#End ExternalSource'), [
+		{ kind: 'directive', text: '#ExternalSource', offset: 0 },
+		{ kind: 'other', text: '(', offset: 15 },
+		{ kind: 'string', text: '"😀"', offset: 16 },
+		{ kind: 'other', text: ',', offset: 20 },
+		{ kind: 'whitespace', text: ' ', offset: 21 },
+		{ kind: 'number', text: '30', offset: 22 },
+		{ kind: 'other', text: ')', offset: 24 },
+		{ kind: 'newline', text: '\r\n', offset: 25 },
+		{ kind: 'directive', text: '#End ExternalSource', offset: 27 }
+	]);
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		const header = '#' + space + 'End' + space + 'ExternalSource';
+		assert.deepEqual(tokenize(space + header), [
+			{ kind: 'whitespace', text: space, offset: 0 },
+			{ kind: 'directive', text: header, offset: 1 }
+		]);
+	}
+});
+
+test('unsupported external source header forms retain hash and component tokens', () => {
+	for (const source of [
+		'#External',
+		'#ExternalSources',
+		'#ExternalSourceé',
+		'#ExternalSource\u0301',
+		'#ExternalSource\u200C',
+		'#ExternalSource１',
+		'#ExternalSource_',
+		'#ExternalSource?',
+		'#ExternalSource:',
+		'#ExternalSource#',
+		'#ExternalSource)',
+		'#ExternalSource,',
+		'#EndExternalSource',
+		'#End ExternalSource(',
+		'#End\uFEFFExternalSource',
+		'#End\vExternalSource',
+		'#End\fExternalSource',
+		'#\u200BExternalSource',
+		'#\u0085ExternalSource',
+		'#ExternalChecksum("x", "id", "sum")',
+		'#End ExternalChecksum'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('external source headers require physical line starts and stay opaque in literals and comments', () => {
+	for (const header of ['#ExternalSource', '#End ExternalSource']) {
+		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+			assert.ok(tokenize(prefix + header).every((token) => token.kind !== 'directive'));
+		}
+		for (const [source, kind] of [
+			['"' + header + '"', 'string'],
+			['\u201C' + header + '\u201D', 'string'],
+			["'" + header, 'comment'],
+			['\u2018' + header, 'comment'],
+			['REM ' + header, 'comment']
+		] as const) {
+			assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('external source headers preserve incomplete arguments and physical newline recovery', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const tail of ['(', '("open', '("x",', '("x", 001_000)', '("x", _ \'later']) {
+			const header = '#ExternalSource';
+			assert.deepEqual(tokenize(header + tail + newline + '#End ExternalSource'), [
+				{ kind: 'directive', text: header, offset: 0 },
+				...tokenize(tail + newline).map((token) => ({ ...token, offset: token.offset + header.length })),
+				{ kind: 'directive', text: '#End ExternalSource', offset: header.length + tail.length + newline.length }
+			]);
+		}
+	}
+});
+
+test('external source parenthesis boundaries do not extend other directive headers', () => {
+	for (const header of ['#Region', '#End Region', '#Const', '#If', '#ElseIf', '#Else', '#End If']) {
+		assert.ok(tokenize(header + '(').every((token) => token.kind !== 'directive'));
 	}
 });
 
