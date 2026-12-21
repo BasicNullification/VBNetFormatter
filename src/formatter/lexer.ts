@@ -71,6 +71,8 @@ export function tokenize(source: string): Token[] {
 					else if (character === '{') {
 						end++;
 						while (whitespace.test(source.charAt(end))) end++;
+						const bracketed = source.charAt(end) === '[';
+						if (bracketed) end++;
 						const nameStart = end;
 						if (!wordStart.test(String.fromCodePoint(source.codePointAt(end) ?? 0))) break;
 						while (end < source.length) {
@@ -81,6 +83,10 @@ export function tokenize(source: string): Token[] {
 						// As with bracketed names, a leading connector needs
 						// another character. Keywords are not classified here.
 						if (/^\p{Pc}$/u.test(source.slice(nameStart, end))) break;
+						if (bracketed) {
+							if (source.charAt(end) !== ']') break;
+							end++;
+						}
 						while (whitespace.test(source.charAt(end))) end++;
 						if (source.charAt(end) !== '}') break;
 						end++;

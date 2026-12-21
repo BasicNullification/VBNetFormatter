@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'bracketed interpolation holes and incomplete names', source: '\uFEFFDim s = $"😀 {[Class]} { [\u{10400}２] } {{{[e\u0301]}}}"\r\nDim x = $"{[bad name]}"\u2028Dim y = $"{[open\n' },
 	{ name: 'simple identifier interpolation holes and incomplete expressions', source: '\uFEFFDim s = $"😀 { café } {{{\u{10400}２}}} {e\u0301}"\r\nDim x = $"{name + 1}"\u2028Dim y = $"{open\n' },
 	{ name: 'interpolation subsets and incomplete strings', source: '\uFEFFDim s = $"😀 {{name}} ""text"""\r\nDim t = $""\u2028Dim x = $"{name}"\nDim y = $"open\r' },
 	{ name: 'exclamation type characters before decimal digits', source: '\uFEFFcafé!001_000UL\r\n\u{10400}!\u{1D7CE}\u2028obj!名\nREM!12.5F\u2019😀 _\rname!1e+\n' },
@@ -2378,7 +2379,7 @@ test('simple interpolation holes reject invalid names and unsupported expression
 		'\uFEFFname',
 		'😀',
 		'\uD800',
-		'[name]',
+		'[bad name]',
 		'name$',
 		'name!',
 		'obj.Name',
@@ -2437,6 +2438,126 @@ test('simple interpolation recognition preserves opaque contents and type-charac
 		{ kind: 'word', text: 'name', offset: 0 },
 		{ kind: 'typeCharacter', text: '$', offset: 4 },
 		{ kind: 'string', text: '"{other}"', offset: 5 }
+	]);
+});
+
+test('bracketed interpolation holes retain keyword and Unicode names', () => {
+	for (const name of ['Class', 'REM', 'name1', 'café', '日本語', 'e\u0301', '\u{10400}２', '\u2160', '_1', '‿名', 'a\u200Cb', 'a\uFEFFb']) {
+		const source = '$"hello {[' + name + ']}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('bracketed interpolation holes retain outer Zs and tab padding', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const [before, after] of [
+			[space, ''],
+			['', space],
+			[space, space]
+		]) {
+			const source = '$"{' + before + '[café]' + after + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('bracketed holes combine with plain holes, escaped braces and doubled quotes', () => {
+	for (const text of ['{[Class]}{name}', '{name}{[REM]}', '{{{[name]}}}', '""{[name]}""', '{{[name]}} {[name]}', '{[_1]}{[‿名]}', '{[name]}}}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('malformed bracketed interpolation holes retain whole-candidate fallback', () => {
+	for (const hole of [
+		'[]',
+		'[_]',
+		'[‿]',
+		'[1name]',
+		'[２]',
+		'[\u0301name]',
+		'[\uFEFFname]',
+		'[😀]',
+		'[\uD800]',
+		'[ name]',
+		'[name ]',
+		'[bad name]',
+		'[name',
+		'name]',
+		'[[name]]',
+		'[name]]',
+		'[name]$',
+		'[name].Value',
+		'[name]()',
+		'[name],10',
+		'[name]:N2',
+		'[name]\u0085',
+		'\v[name]',
+		'[name]\f'
+	]) {
+		for (const prefix of ['', '{good} ']) {
+			const source = '$"' + prefix + '{' + hole + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('incomplete bracketed interpolation holes recover at EOF and physical newlines', () => {
+	for (const source of ['$"{[', '$"{[name', '$"{[name]', '$"{[name] ', '$"{[name]}']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			assert.deepEqual(tokenize(source + newline + '#Const x = 1'), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize('#Const x = 1').map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('bracketed interpolation preserves exact offsets, opaque contents and suffix precedence', () => {
+	const literal = '$"😀 {[\u{10400}２]}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const [source, kind] of [
+		['"$""{[Class]}"""', 'string'],
+		['\'$"{[Class]}"', 'comment'],
+		['REM $"{[Class]}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{[Class]}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{[Class]}"', offset: 5 }
 	]);
 });
 
