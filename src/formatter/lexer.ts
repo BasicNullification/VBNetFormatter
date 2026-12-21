@@ -94,7 +94,9 @@ export function tokenize(source: string): Token[] {
 				}
 				let keywordLength = 0;
 				const isExternalSource = source.slice(end, end + 14).toLowerCase() === 'externalsource';
+				const isExternalChecksum = !hasEnd && source.slice(end, end + 16).toLowerCase() === 'externalchecksum';
 				if (isExternalSource) keywordLength = 14;
+				else if (isExternalChecksum) keywordLength = 16;
 				else if (source.slice(end, end + 6).toLowerCase() === 'region') keywordLength = 6;
 				else if (!hasEnd && source.slice(end, end + 5).toLowerCase() === 'const') keywordLength = 5;
 				else if (!hasEnd && source.slice(end, end + 6).toLowerCase() === 'elseif') keywordLength = 6;
@@ -103,7 +105,14 @@ export function tokenize(source: string): Token[] {
 				if (keywordLength > 0) {
 					end += keywordLength;
 					const next = source.charAt(end);
-					if (next === '' || whitespace.test(next) || lineTerminator.test(next) || singleQuote.test(next) || doubleQuote.test(next) || (isExternalSource && !hasEnd && next === '(')) {
+					if (
+						next === '' ||
+						whitespace.test(next) ||
+						lineTerminator.test(next) ||
+						singleQuote.test(next) ||
+						doubleQuote.test(next) ||
+						(!hasEnd && (isExternalSource || isExternalChecksum) && next === '(')
+					) {
 						// Group only the header; directive arguments and
 						// surrounding syntax are not validated here.
 						tokens.push({

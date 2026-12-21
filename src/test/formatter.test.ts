@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'external checksum headers and incomplete arguments',
+		source: '\t#\u00A0eXtErNaLcHeCkSuM("😀.vb", "{id}", "00aF")\r\n#ExternalChecksum("x", _ \'later\u2028"id", "sum")\n#ExternalChecksum("open\r'
+	},
+	{
 		name: 'external source headers and incomplete mappings',
 		source: '\t#\u00A0eXtErNaLsOuRcE(\u201C😀.vb\u201D, 001_000)\r\nDim x = 42#\u2028#End\u2003ExternalSource\u2019text\n#ExternalSource("open\r'
 	},
@@ -426,7 +430,7 @@ test('unsupported region header shapes retain hash and component tokens', () => 
 		'#\u0085Region',
 		'#End\vRegion',
 		'#End\fRegion',
-		'#ExternalChecksum("x", "id", "sum")'
+		'#Enable Warning BC42024'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -534,7 +538,7 @@ test('conditional constant header prefixes and unsupported directives retain fal
 		'#\vConst',
 		'#\fConst',
 		'#End Const x = 1',
-		'#ExternalChecksum("x", "id", "sum")'
+		'#Enable Warning BC42024'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -638,7 +642,7 @@ test('unsupported branch header shapes retain hash and component fallback', () =
 		'#End\fIf',
 		'#\u200BIf',
 		'#\u0085Else',
-		'#ExternalChecksum("x", "id", "sum")'
+		'#Enable Warning BC42024'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -728,7 +732,7 @@ test('unsupported external source header forms retain hash and component tokens'
 		'#End\fExternalSource',
 		'#\u200BExternalSource',
 		'#\u0085ExternalSource',
-		'#ExternalChecksum("x", "id", "sum")',
+		'#Enable Warning BC42024',
 		'#End ExternalChecksum'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
@@ -768,6 +772,99 @@ test('external source headers preserve incomplete arguments and physical newline
 test('external source parenthesis boundaries do not extend other directive headers', () => {
 	for (const header of ['#Region', '#End Region', '#Const', '#If', '#ElseIf', '#Else', '#End If']) {
 		assert.ok(tokenize(header + '(').every((token) => token.kind !== 'directive'));
+	}
+});
+
+test('external checksum headers retain casing and supported boundaries', () => {
+	for (const keyword of ['ExternalChecksum', 'externalchecksum', 'eXtErNaLcHeCkSuM']) {
+		for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+			const header = '#' + afterHash + keyword;
+			for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '\u2028', '\u2029', "'text", '\u2018text', '\u2019text', '"text"', '\u201Ctext\u201D', '("x", "id", "00")']) {
+				assert.deepEqual(tokenize(header + tail), [{ kind: 'directive', text: header, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + header.length }))]);
+			}
+		}
+	}
+});
+
+test('external checksum headers accept every Zs separator and tabs', () => {
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		const header = '#' + space + 'ExternalChecksum';
+		assert.deepEqual(tokenize(space + header), [
+			{ kind: 'whitespace', text: space, offset: 0 },
+			{ kind: 'directive', text: header, offset: 1 }
+		]);
+	}
+});
+
+test('external checksum argument tokens preserve raw strings and UTF-16 offsets', () => {
+	assert.deepEqual(tokenize('#ExternalChecksum("😀", "id", "00aF")\u2019x\r\n'), [
+		{ kind: 'directive', text: '#ExternalChecksum', offset: 0 },
+		{ kind: 'other', text: '(', offset: 17 },
+		{ kind: 'string', text: '"😀"', offset: 18 },
+		{ kind: 'other', text: ',', offset: 22 },
+		{ kind: 'whitespace', text: ' ', offset: 23 },
+		{ kind: 'string', text: '"id"', offset: 24 },
+		{ kind: 'other', text: ',', offset: 28 },
+		{ kind: 'whitespace', text: ' ', offset: 29 },
+		{ kind: 'string', text: '"00aF"', offset: 30 },
+		{ kind: 'other', text: ')', offset: 36 },
+		{ kind: 'comment', text: '\u2019x', offset: 37 },
+		{ kind: 'newline', text: '\r\n', offset: 39 }
+	]);
+});
+
+test('unsupported external checksum prefixes and closing forms retain fallback', () => {
+	for (const source of [
+		'#ExternalCheck',
+		'#ExternalChecksums',
+		'#ExternalChecksumé',
+		'#ExternalChecksum\u0301',
+		'#ExternalChecksum\u200C',
+		'#ExternalChecksum１',
+		'#ExternalChecksum_',
+		'#ExternalChecksum?',
+		'#ExternalChecksum:',
+		'#ExternalChecksum#',
+		'#ExternalChecksum)',
+		'#ExternalChecksum,',
+		'#End ExternalChecksum',
+		'#EndExternalChecksum',
+		'#\uFEFFExternalChecksum',
+		'#\u200BExternalChecksum',
+		'#\u0085ExternalChecksum',
+		'#\vExternalChecksum',
+		'#\fExternalChecksum',
+		'#Enable Warning BC42024'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('external checksum headers require physical line starts and stay opaque in literals and comments', () => {
+	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+		assert.ok(tokenize(prefix + '#ExternalChecksum').every((token) => token.kind !== 'directive'));
+	}
+	for (const [source, kind] of [
+		['"#ExternalChecksum"', 'string'],
+		['\u201C#ExternalChecksum\u201D', 'string'],
+		["'#ExternalChecksum", 'comment'],
+		['\u2018#ExternalChecksum', 'comment'],
+		['REM #ExternalChecksum', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+});
+
+test('external checksum headers preserve incomplete and continued argument recovery', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const tail of ['(', '("open', '("x",', '("x", "id", "odd")', '("x", _ \'later']) {
+			const header = '#ExternalChecksum';
+			assert.deepEqual(tokenize(header + tail + newline + '#ExternalChecksum'), [
+				{ kind: 'directive', text: header, offset: 0 },
+				...tokenize(tail + newline).map((token) => ({ ...token, offset: token.offset + header.length })),
+				{ kind: 'directive', text: header, offset: header.length + tail.length + newline.length }
+			]);
+		}
 	}
 });
 
