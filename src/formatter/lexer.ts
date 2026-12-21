@@ -95,6 +95,9 @@ export function tokenize(source: string): Token[] {
 				let keywordLength = 0;
 				if (source.slice(end, end + 6).toLowerCase() === 'region') keywordLength = 6;
 				else if (!hasEnd && source.slice(end, end + 5).toLowerCase() === 'const') keywordLength = 5;
+				else if (!hasEnd && source.slice(end, end + 6).toLowerCase() === 'elseif') keywordLength = 6;
+				else if (!hasEnd && source.slice(end, end + 4).toLowerCase() === 'else') keywordLength = 4;
+				else if (source.slice(end, end + 2).toLowerCase() === 'if') keywordLength = 2;
 				if (keywordLength > 0) {
 					end += keywordLength;
 					const next = source.charAt(end);

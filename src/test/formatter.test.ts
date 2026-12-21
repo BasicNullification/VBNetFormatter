@@ -7,6 +7,10 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{
+		name: 'conditional branch headers and incomplete conditions',
+		source: '#If café = "😀" Then\r\nDim x = 1\n#ElseIf _ \'later\rTrue Then\u2028#Else\u2019text\nDim y = "open\r\n#End\u2003If\r#If unfinished ='
+	},
 	{ name: 'empty input', source: '' },
 	{ name: 'mixed line endings', source: 'Module M\r\n\tDim x = 1\rEnd Module\n' },
 	{ name: 'whitespace and blank lines', source: ' \t\r\n\n\t ' },
@@ -245,8 +249,7 @@ test('date-like contents in strings and comments stay opaque', () => {
 
 test('date recognition preserves directive markers and numeric hash suffixes', () => {
 	assert.deepEqual(tokenize('#If DEBUG Then'), [
-		{ kind: 'other', text: '#', offset: 0 },
-		{ kind: 'word', text: 'If', offset: 1 },
+		{ kind: 'directive', text: '#If', offset: 0 },
 		{ kind: 'whitespace', text: ' ', offset: 3 },
 		{ kind: 'word', text: 'DEBUG', offset: 4 },
 		{ kind: 'whitespace', text: ' ', offset: 9 },
@@ -419,8 +422,6 @@ test('unsupported region header shapes retain hash and component tokens', () => 
 		'#\u0085Region',
 		'#End\vRegion',
 		'#End\fRegion',
-		'#If DEBUG Then',
-		'#End If',
 		'#ExternalSource("x", 1)'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
@@ -529,8 +530,6 @@ test('conditional constant header prefixes and unsupported directives retain fal
 		'#\vConst',
 		'#\fConst',
 		'#End Const x = 1',
-		'#If DEBUG Then',
-		'#End If',
 		'#ExternalSource("x", 1)'
 	]) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
@@ -565,6 +564,109 @@ test('conditional constant recognition preserves incomplete tails and newline re
 				...tokenize(tail + newline).map((token) => ({ ...token, offset: token.offset + 6 })),
 				{ kind: 'directive', text: '#Const', offset: firstLine.length + newline.length }
 			]);
+		}
+	}
+});
+
+test('conditional branch headers retain casing, longest keywords and boundaries', () => {
+	for (const keyword of ['If', 'iF', 'ElseIf', 'eLsEiF', 'Else', 'ELSE', 'End If', 'eNd\u2003iF']) {
+		for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+			const header = '#' + afterHash + keyword;
+			for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '\u2028', '\u2029', "'text", '\u2018text', '\u2019text', '"text"', '\u201Ctext\u201D', ' x = 1 Then']) {
+				assert.deepEqual(tokenize(header + tail), [{ kind: 'directive', text: header, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + header.length }))]);
+			}
+		}
+	}
+});
+
+test('conditional branch headers accept every Zs separator and tabs', () => {
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		for (const keyword of ['If', 'ElseIf', 'Else', 'End' + space + 'If']) {
+			const header = '#' + space + keyword;
+			assert.deepEqual(tokenize(space + header), [
+				{ kind: 'whitespace', text: space, offset: 0 },
+				{ kind: 'directive', text: header, offset: 1 }
+			]);
+		}
+	}
+});
+
+test('conditional branch tokens preserve expressions, Then, branch contents and UTF-16 offsets', () => {
+	assert.deepEqual(tokenize('#If "😀" Then\nA\n#Else\r\nB\n#End If'), [
+		{ kind: 'directive', text: '#If', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 3 },
+		{ kind: 'string', text: '"😀"', offset: 4 },
+		{ kind: 'whitespace', text: ' ', offset: 8 },
+		{ kind: 'word', text: 'Then', offset: 9 },
+		{ kind: 'newline', text: '\n', offset: 13 },
+		{ kind: 'word', text: 'A', offset: 14 },
+		{ kind: 'newline', text: '\n', offset: 15 },
+		{ kind: 'directive', text: '#Else', offset: 16 },
+		{ kind: 'newline', text: '\r\n', offset: 21 },
+		{ kind: 'word', text: 'B', offset: 23 },
+		{ kind: 'newline', text: '\n', offset: 24 },
+		{ kind: 'directive', text: '#End If', offset: 25 }
+	]);
+});
+
+test('unsupported branch header shapes retain hash and component fallback', () => {
+	for (const source of [
+		'#Ifx',
+		'#Ifé',
+		'#If\u0301',
+		'#If\u200C',
+		'#If１',
+		'#If_',
+		'#If(True)',
+		'#If?',
+		'#If#',
+		'#ElseIfx',
+		'#ElseIfé',
+		'#ElseIf(True)',
+		'#Elsewhere',
+		'#Else_',
+		'#Else:',
+		'#EndIf',
+		'#End Else',
+		'#End ElseIf',
+		'#End\uFEFFIf',
+		'#End\vIf',
+		'#End\fIf',
+		'#\u200BIf',
+		'#\u0085Else',
+		'#ExternalSource("x", 1)'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('branch headers require physical line starts and remain opaque in literals and comments', () => {
+	for (const header of ['#If', '#ElseIf', '#Else', '#End If']) {
+		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+			assert.ok(tokenize(prefix + header).every((token) => token.kind !== 'directive'));
+		}
+		for (const [source, kind] of [
+			['"' + header + '"', 'string'],
+			['\u201C' + header + '\u201D', 'string'],
+			["'" + header, 'comment'],
+			['\u2018' + header, 'comment'],
+			['REM ' + header, 'comment']
+		] as const) {
+			assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('conditional branch headers preserve incomplete condition and continuation recovery', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const header of ['#If', '#ElseIf', '#Else', '#End If']) {
+			for (const tail of [' x =', ' "open', " _ 'text"]) {
+				assert.deepEqual(tokenize(header + tail + newline + '#End If'), [
+					{ kind: 'directive', text: header, offset: 0 },
+					...tokenize(tail + newline).map((token) => ({ ...token, offset: token.offset + header.length })),
+					{ kind: 'directive', text: '#End If', offset: header.length + tail.length + newline.length }
+				]);
+			}
 		}
 	}
 });
