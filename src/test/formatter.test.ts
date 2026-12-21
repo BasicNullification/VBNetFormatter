@@ -7,7 +7,8 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
-	{ name: 'text-only interpolated strings and unsupported holes', source: '\uFEFFDim s = $"😀 {{name}} ""text"""\r\nDim t = $""\u2028Dim x = $"{name}"\nDim y = $"open\r' },
+	{ name: 'simple identifier interpolation holes and incomplete expressions', source: '\uFEFFDim s = $"😀 { café } {{{\u{10400}２}}} {e\u0301}"\r\nDim x = $"{name + 1}"\u2028Dim y = $"{open\n' },
+	{ name: 'interpolation subsets and incomplete strings', source: '\uFEFFDim s = $"😀 {{name}} ""text"""\r\nDim t = $""\u2028Dim x = $"{name}"\nDim y = $"open\r' },
 	{ name: 'exclamation type characters before decimal digits', source: '\uFEFFcafé!001_000UL\r\n\u{10400}!\u{1D7CE}\u2028obj!名\nREM!12.5F\u2019😀 _\rname!1e+\n' },
 	{ name: 'bounded identifier type characters', source: '\uFEFFDim café$ = "😀"\r\nFunction F%(x&, y@, z!, d#)\u2028REM$ = 42%\nobj!名 = [x]$\r _%\n' },
 	{ name: 'initial BOM before REM with mixed line endings', source: '\uFEFFReM\u2003😀 "text" [名] : _\r\nREM\u2028Dim x = 42UL\n\uFEFFREM fallback\r' },
@@ -2232,8 +2233,8 @@ test('text-only interpolated strings retain doubled braces and quotes without de
 	}
 });
 
-test('interpolation holes and unmatched braces retain dollar plus ordinary fallback', () => {
-	for (const source of ['$"{name}"', '$"{x,10:N2}"', '$"{}"', '$"{"', '$"}"', '$"{{{"', '$"}}}"', '$"{{{name}}}"', '$"text {If(ok, "yes", "no")}"', '$"{{text} end"']) {
+test('unsupported interpolation expressions and unmatched braces retain dollar plus ordinary fallback', () => {
+	for (const source of ['$"{x,10:N2}"', '$"{}"', '$"{"', '$"}"', '$"{{{"', '$"}}}"', '$"text {If(ok, "yes", "no")}"', '$"{{text} end"']) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
 });
@@ -2306,6 +2307,137 @@ test('complete text-only interpolation leaves physical newline and continuation 
 			{ kind: 'comment', text: 'REM x', offset: 6 + newline.length }
 		]);
 	}
+});
+
+test('simple interpolation holes retain Unicode identifier categories and spelling', () => {
+	for (const name of ['name', 'Name1', 'café', '日本語', 'e\u0301', '\u{10400}２', '\u2160', '_1', '‿名', 'a\u200Cb', 'a\uFEFFb', 'Class', 'REM']) {
+		const source = '$"hello {' + name + '}!"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('simple interpolation holes preserve Zs and tab padding', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const [before, after] of [
+			[space, ''],
+			['', space],
+			[space, space]
+		]) {
+			const source = '$"{' + before + 'café' + after + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('simple interpolation holes combine with escaped braces, quotes and multiple holes', () => {
+	for (const text of ['{a}{b}', '{{{name}}}', '{{{{{name}}}}}', '""{name}""', '{{name}} {name} {{}}', '{a} text { b }', '{a}}}', '{{{a}', '{_1}{‿名}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('simple interpolation holes preserve exact offsets and adjacent suffix-like text', () => {
+	const literal = '$"😀 {\u{10400}２} { e\u0301 }"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019text'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019text', offset: 2 + literal.length }
+	]);
+});
+
+test('simple interpolation holes reject invalid names and unsupported expressions', () => {
+	for (const hole of [
+		'',
+		' ',
+		'_',
+		'‿',
+		'1name',
+		'２',
+		'\u0301name',
+		'\uFEFFname',
+		'😀',
+		'\uD800',
+		'[name]',
+		'name$',
+		'name!',
+		'obj.Name',
+		'obj!Name',
+		'F()',
+		'(name)',
+		'a+b',
+		'a b',
+		'name,10',
+		'name:N2',
+		'If(a,b,c)',
+		"name 'comment",
+		'name _',
+		'name\u0085',
+		'\vname',
+		'\fname'
+	]) {
+		const source = '$"{' + hole + '}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('unsupported later interpolation holes prevent committing a recognized prefix', () => {
+	for (const text of ['{name} {other + 1}', '{name} {', '{name}}', '{name} {other', '{name} {other:format}', '{name} {other,10}', '{name} {\u201Ctext\u201D}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('incomplete identifier holes retain EOF and physical newline recovery', () => {
+	for (const source of ['$"{', '$"{ ', '$"{name', '$"{name ', '$"{name}', '$"{name} text']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			assert.deepEqual(tokenize(source + newline + '#Const x = 1'), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize('#Const x = 1').map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('simple interpolation recognition preserves opaque contents and type-character precedence', () => {
+	for (const [source, kind] of [
+		['"$""{name}"""', 'string'],
+		['\'$"{name}"', 'comment'],
+		['REM $"{name}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{other}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{other}"', offset: 5 }
+	]);
 });
 
 test('exclamation type characters precede ASCII digits without changing numeric scanning', () => {

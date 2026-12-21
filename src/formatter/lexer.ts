@@ -49,7 +49,7 @@ export function tokenize(source: string): Token[] {
 			kind = 'comment';
 			while (index < source.length && !lineTerminator.test(source.charAt(index))) index++;
 		} else if (ch === '$' && source.charAt(index + 1) === '"') {
-			// Commit only to complete text-only interpolation. On failure,
+			// Commit only to complete interpolation with supported holes. On failure,
 			// consume just '$' so ordinary string/fallback recovery is retained.
 			kind = 'other';
 			index++;
@@ -67,8 +67,24 @@ export function tokenize(source: string): Token[] {
 					if (source.charAt(end) !== '"') break;
 					end++;
 				} else if (character === '{' || character === '}') {
-					if (source.charAt(end + 1) !== character) break;
-					end += 2;
+					if (source.charAt(end + 1) === character) end += 2;
+					else if (character === '{') {
+						end++;
+						while (whitespace.test(source.charAt(end))) end++;
+						const nameStart = end;
+						if (!wordStart.test(String.fromCodePoint(source.codePointAt(end) ?? 0))) break;
+						while (end < source.length) {
+							const part = String.fromCodePoint(source.codePointAt(end)!);
+							if (!wordPart.test(part)) break;
+							end += part.length;
+						}
+						// As with bracketed names, a leading connector needs
+						// another character. Keywords are not classified here.
+						if (/^\p{Pc}$/u.test(source.slice(nameStart, end))) break;
+						while (whitespace.test(source.charAt(end))) end++;
+						if (source.charAt(end) !== '}') break;
+						end++;
+					} else break;
 				} else end++;
 			}
 		} else if (doubleQuote.test(ch)) {
