@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'initial BOM before REM with mixed line endings', source: '\uFEFFReM\u2003😀 "text" [名] : _\r\nREM\u2028Dim x = 42UL\n\uFEFFREM fallback\r' },
 	{ name: 'initial BOM before directive headers', source: '\uFEFF\t\u2003#Region "😀"\r\n#Const café = 42UL\u2028#End Region\n\uFEFF#If x Then\r' },
 	{
 		name: 'warning directive headers and incomplete code lists',
@@ -1047,9 +1048,7 @@ test('BOM contents in words, strings and comments retain existing tokens', () =>
 	}
 	assert.deepEqual(tokenize('\uFEFFREM x'), [
 		{ kind: 'other', text: '\uFEFF', offset: 0 },
-		{ kind: 'word', text: 'REM', offset: 1 },
-		{ kind: 'whitespace', text: ' ', offset: 4 },
-		{ kind: 'word', text: 'x', offset: 5 }
+		{ kind: 'comment', text: 'REM x', offset: 1 }
 	]);
 });
 
@@ -1394,7 +1393,7 @@ test('Unicode REM spacing retains member-access and identifier exclusions', () =
 		'REM\u200C\u00A0text',
 		'[REM]\u00A0text',
 		'REM:\u00A0text',
-		'\uFEFFREM\u00A0text',
+		' \uFEFFREM\u00A0text',
 		'\u200BREM\u00A0text',
 		'REM\u0085text',
 		'REM\vtext',
@@ -2121,6 +2120,122 @@ test('adjacent brackets and following comments keep their boundaries', () => {
 		{ kind: 'other', text: ']', offset: 8 },
 		{ kind: 'comment', text: "'[Sub]", offset: 9 }
 	]);
+});
+
+test('initial BOM permits REM comments with original casing and opaque contents', () => {
+	for (const comment of ['REM', 'rem comment', 'ReM\t"😀" \' [名] : REM _', 'REM \uFEFFtext']) {
+		assert.deepEqual(tokenize('\uFEFF' + comment), [
+			{ kind: 'other', text: '\uFEFF', offset: 0 },
+			{ kind: 'comment', text: comment, offset: 1 }
+		]);
+	}
+});
+
+test('initial BOM retains Zs and tab spacing around REM as separate tokens', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const indent of ['', space]) {
+			const comment = 'rEm' + space + '😀 _';
+			assert.deepEqual(tokenize('\uFEFF' + indent + comment), [
+				{ kind: 'other', text: '\uFEFF', offset: 0 },
+				...(indent ? [{ kind: 'whitespace', text: indent, offset: 1 }] : []),
+				{ kind: 'comment', text: comment, offset: 1 + indent.length }
+			]);
+		}
+	}
+});
+
+test('initial BOM REM comments preserve exact UTF-16 offsets and newline recovery', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const comment of ['REM', 'ReM 😀 _']) {
+			assert.deepEqual(tokenize('\uFEFF' + comment + newline + '#Const x = 1'), [
+				{ kind: 'other', text: '\uFEFF', offset: 0 },
+				{ kind: 'comment', text: comment, offset: 1 },
+				{ kind: 'newline', text: newline, offset: 1 + comment.length },
+				...tokenize('#Const x = 1').map((token) => ({ ...token, offset: token.offset + 1 + comment.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('repeated or misplaced BOMs do not directly introduce REM comments', () => {
+	for (const prefix of [
+		' \uFEFF',
+		'\t\uFEFF',
+		'\uFEFF\uFEFF',
+		'\uFEFF \uFEFF',
+		'\n\uFEFF',
+		'\r\n \uFEFF',
+		'\u2028\uFEFF',
+		':\uFEFF',
+		'.\uFEFF',
+		'!\uFEFF',
+		'\uFEFF\u200B',
+		'\uFEFF\v',
+		'\uFEFF\f',
+		'\uFEFF\u0085'
+	]) {
+		const tokens = tokenize(prefix + 'REM text');
+		assert.ok(
+			tokens.every((token) => token.kind !== 'comment'),
+			prefix
+		);
+		assert.deepEqual(tokens.slice(-3), [
+			{ kind: 'word', text: 'REM', offset: prefix.length },
+			{ kind: 'whitespace', text: ' ', offset: prefix.length + 3 },
+			{ kind: 'word', text: 'text', offset: prefix.length + 4 }
+		]);
+	}
+});
+
+test('initial BOM does not widen REM keyword or trailing boundary recognition', () => {
+	for (const tail of [
+		'Remember text',
+		'REM1 text',
+		'REM_name text',
+		'REMé text',
+		'REM\u0301 text',
+		'REM\u200C text',
+		'REM\uFEFF text',
+		'REM:',
+		'REM"text"',
+		'REM\u200Btext',
+		'REM\vtext',
+		'REM\ftext',
+		'REM\u0085text'
+	]) {
+		assert.ok(
+			tokenize('\uFEFF' + tail).every((token) => token.kind !== 'comment'),
+			tail
+		);
+	}
+});
+
+test('initial BOM preserves REM member-access exclusions and opaque tokens', () => {
+	for (const source of ['obj.REM text', 'obj.\u2003REM text', 'obj!REM text', 'obj!\tREM text', '[REM] text', '"REM text"', "'REM text", '\u201CREM text\u201D', '\u2019REM text', 'REM \uFEFFREM']) {
+		assert.deepEqual(tokenize('\uFEFF' + source), [{ kind: 'other', text: '\uFEFF', offset: 0 }, ...tokenize(source).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+	// Ordinary whitespace-separated trailing comments retain their existing behavior.
+	assert.deepEqual(tokenize('\uFEFF\uFEFF REM x').at(-1), { kind: 'comment', text: 'REM x', offset: 3 });
 });
 
 test('REM comments preserve casing and opaque contents through end of line', () => {

@@ -314,7 +314,8 @@ export function tokenize(source: string): Token[] {
 			// Limit REM recognition to unambiguous whitespace-separated forms.
 			// A spaced member access (obj. Rem) must not become a comment.
 			const beforeWhitespace = previous?.kind === 'whitespace' ? tokens.at(-2) : previous;
-			const separated = previous === undefined || previous.kind === 'newline' || previous.kind === 'whitespace' || previous.text === ':';
+			const followsInitialBom = previous?.kind === 'other' && previous.offset === 0 && previous.text === '\uFEFF';
+			const separated = previous === undefined || previous.kind === 'newline' || previous.kind === 'whitespace' || previous.text === ':' || followsInitialBom;
 			const next = source.charAt(index);
 			if (
 				source.slice(start, index).toLowerCase() === 'rem' &&
