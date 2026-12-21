@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'initial BOM before directive headers', source: '\uFEFF\t\u2003#Region "😀"\r\n#Const café = 42UL\u2028#End Region\n\uFEFF#If x Then\r' },
 	{
 		name: 'warning directive headers and incomplete code lists',
 		source: "\t#\u00A0dIsAbLe\u2003WaRnInG BC42024, BC42356\u2019😀\r\nDim x = 1\u2028#Enable Warning\n#Disable Warning BC42024, _ 'more\rBC42356\n#Enable Warn"
@@ -441,7 +442,7 @@ test('unsupported region header shapes retain hash and component tokens', () => 
 });
 
 test('region headers require physical line starts and remain opaque in strings and comments', () => {
-	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', ' \uFEFF', '\u200B', '\v']) {
 		for (const header of ['#Region', '#End Region']) {
 			const source = prefix + header + ' "title"';
 			assert.ok(
@@ -549,7 +550,7 @@ test('conditional constant header prefixes and unsupported directives retain fal
 });
 
 test('conditional constant headers require physical line starts and stay opaque in comments', () => {
-	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', ' \uFEFF', '\u200B', '\v']) {
 		const source = prefix + '#Const x = 1';
 		assert.ok(
 			tokenize(source).every((token) => token.kind !== 'directive'),
@@ -654,7 +655,7 @@ test('unsupported branch header shapes retain hash and component fallback', () =
 
 test('branch headers require physical line starts and remain opaque in literals and comments', () => {
 	for (const header of ['#If', '#ElseIf', '#Else', '#End If']) {
-		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', ' \uFEFF', '\u200B', '\v']) {
 			assert.ok(tokenize(prefix + header).every((token) => token.kind !== 'directive'));
 		}
 		for (const [source, kind] of [
@@ -745,7 +746,7 @@ test('unsupported external source header forms retain hash and component tokens'
 
 test('external source headers require physical line starts and stay opaque in literals and comments', () => {
 	for (const header of ['#ExternalSource', '#End ExternalSource']) {
-		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', ' \uFEFF', '\u200B', '\v']) {
 			assert.ok(tokenize(prefix + header).every((token) => token.kind !== 'directive'));
 		}
 		for (const [source, kind] of [
@@ -845,7 +846,7 @@ test('unsupported external checksum prefixes and closing forms retain fallback',
 });
 
 test('external checksum headers require physical line starts and stay opaque in literals and comments', () => {
-	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', ' \uFEFF', '\u200B', '\v']) {
 		assert.ok(tokenize(prefix + '#ExternalChecksum').every((token) => token.kind !== 'directive'));
 	}
 	for (const [source, kind] of [
@@ -941,7 +942,7 @@ test('unsupported warning directive shapes retain hash and component fallback', 
 
 test('warning headers require physical line starts and remain opaque in literals and comments', () => {
 	for (const header of ['#Enable Warning', '#Disable Warning']) {
-		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+		for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', ' \uFEFF', '\u200B', '\v']) {
 			assert.ok(tokenize(prefix + header).every((token) => token.kind !== 'directive'));
 		}
 		for (const [source, kind] of [
@@ -966,6 +967,99 @@ test('warning directives preserve incomplete lists and continuation recovery', (
 					{ kind: 'directive', text: '#Enable Warning', offset: header.length + tail.length + newline.length }
 				]);
 			}
+		}
+	}
+});
+
+test('initial BOM permits every supported directive header with exact offsets', () => {
+	for (const header of [
+		'#Region',
+		'#End Region',
+		'#Const',
+		'#If',
+		'#ElseIf',
+		'#Else',
+		'#End If',
+		'#ExternalSource',
+		'#End ExternalSource',
+		'#ExternalChecksum',
+		'#Enable Warning',
+		'#Disable Warning'
+	]) {
+		for (const indent of ['', ' ', '\t', '\u00A0\u2003\t']) {
+			assert.deepEqual(tokenize('\uFEFF' + indent + header), [
+				{ kind: 'other', text: '\uFEFF', offset: 0 },
+				...(indent === '' ? [] : [{ kind: 'whitespace', text: indent, offset: 1 }]),
+				{ kind: 'directive', text: header, offset: 1 + indent.length }
+			]);
+		}
+	}
+});
+
+test('initial BOM before Unicode indentation preserves titles, comments and newline offsets', () => {
+	assert.deepEqual(tokenize('\uFEFF\u2003#Region "😀"\u2019x\r\n#End Region'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'whitespace', text: '\u2003', offset: 1 },
+		{ kind: 'directive', text: '#Region', offset: 2 },
+		{ kind: 'whitespace', text: ' ', offset: 9 },
+		{ kind: 'string', text: '"😀"', offset: 10 },
+		{ kind: 'comment', text: '\u2019x', offset: 14 },
+		{ kind: 'newline', text: '\r\n', offset: 16 },
+		{ kind: 'directive', text: '#End Region', offset: 18 }
+	]);
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		assert.deepEqual(tokenize('\uFEFF' + space + '#If'), [
+			{ kind: 'other', text: '\uFEFF', offset: 0 },
+			{ kind: 'whitespace', text: space, offset: 1 },
+			{ kind: 'directive', text: '#If', offset: 2 }
+		]);
+	}
+});
+
+test('misplaced or repeated BOMs do not establish a directive line start', () => {
+	for (const prefix of [' \uFEFF', '\t\uFEFF ', '\uFEFF\uFEFF', '\uFEFF \uFEFF ', '\n\uFEFF', '\r\n \uFEFF', '\u2028\uFEFF', 'x\uFEFF', '\uFEFFx ', '\uFEFF\u200B', '\uFEFF\v']) {
+		const source = prefix + '#Region "title"';
+		assert.ok(
+			tokenize(source).every((token) => token.kind !== 'directive'),
+			source
+		);
+	}
+});
+
+test('initial BOM does not widen directive keyword or punctuation boundaries', () => {
+	for (const source of ['#UnknownDirective', '#Ifx', '#If(True)', '#EndIf', '#End Const', '#EnableWarning', '#Enable Warning(', '#Regioné', '#\uFEFFConst', '#End ExternalChecksum']) {
+		assert.deepEqual(tokenize('\uFEFF' + source), [{ kind: 'other', text: '\uFEFF', offset: 0 }, ...tokenize(source).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+	for (const source of ['#ExternalSource("x", 1)', '#ExternalChecksum("x", "id", "00")']) {
+		assert.deepEqual(tokenize('\uFEFF' + source), [{ kind: 'other', text: '\uFEFF', offset: 0 }, ...tokenize(source).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('BOM contents in words, strings and comments retain existing tokens', () => {
+	for (const [source, kind] of [
+		['a\uFEFFb', 'word'],
+		['"\uFEFF#Region"', 'string'],
+		['\u201C\uFEFF#If\u201D', 'string'],
+		["'\uFEFF#Const", 'comment'],
+		['REM \uFEFF#Enable Warning', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('\uFEFFREM x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'word', text: 'REM', offset: 1 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'word', text: 'x', offset: 5 }
+	]);
+});
+
+test('initial BOM preserves directive recovery across every physical line terminator', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const source of ['#Region "open', '#Const x =', "#If _ 'later"]) {
+			assert.deepEqual(tokenize('\uFEFF' + source + newline + '#End If'), [
+				{ kind: 'other', text: '\uFEFF', offset: 0 },
+				...tokenize(source + newline + '#End If').map((token) => ({ ...token, offset: token.offset + 1 }))
+			]);
 		}
 	}
 });

@@ -83,7 +83,8 @@ export function tokenize(source: string): Token[] {
 		} else if (ch === '#') {
 			const previous = tokens.at(-1);
 			const beforeIndent = previous?.kind === 'whitespace' ? tokens.at(-2) : previous;
-			if (beforeIndent === undefined || beforeIndent.kind === 'newline') {
+			const followsInitialBom = beforeIndent?.kind === 'other' && beforeIndent.offset === 0 && beforeIndent.text === '\uFEFF';
+			if (beforeIndent === undefined || beforeIndent.kind === 'newline' || followsInitialBom) {
 				let end = index + 1;
 				while (whitespace.test(source.charAt(end))) end++;
 				let hasEnd = false;
