@@ -127,6 +127,10 @@ const preservationCases = [
         source: '\t#\u00A0rEgIoN \u201C😀 "\u201Dtitle\u201D\r\n#eNd\u2003ReGiOn\u2019comment\u2028#RegionName\n#Region "unfinished\r'
     },
     {
+        name: 'conditional constant headers and incomplete assignments',
+        source: '\t#\u00A0cOnSt café = "😀"\r\n#Const [名] = &HFFUL\u2019text\u2028#Const x = _ \'more\n1\r#Const unfinished ='
+    },
+    {
         name: 'interpolation',
         source: 'Dim s = $"value: {If(ok, "yes", "no")}"'
     },
@@ -722,7 +726,6 @@ test('unsupported region header shapes retain hash and component tokens', () => 
         '#End\fRegion',
         '#If DEBUG Then',
         '#End If',
-        '#Const x = 1',
         '#ExternalSource("x", 1)'
     ]) {
         assert.deepEqual(tokenize(source), [
@@ -783,6 +786,172 @@ test('region header recognition leaves incomplete titles and date and hash suffi
         { kind: 'newline', text: '\n', offset: 14 },
         { kind: 'date', text: '#12:30#', offset: 15 }
     ]);
+});
+
+test('conditional constant headers retain casing and supported boundaries', () => {
+    for (const keyword of ['Const', 'const', 'CoNsT']) {
+        for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+            const header = '#' + afterHash + keyword;
+            for (const tail of [
+                '',
+                ' ',
+                '\t',
+                '\r\n',
+                '\r',
+                '\n',
+                '\u2028',
+                '\u2029',
+                "'comment",
+                '\u2018comment',
+                '\u2019comment',
+                '"text"',
+                '\u201Ctext\u201D',
+                ' café = 1'
+            ]) {
+                assert.deepEqual(tokenize(header + tail), [
+                    { kind: 'directive', text: header, offset: 0 },
+                    ...tokenize(tail).map((token) => ({
+                        ...token,
+                        offset: token.offset + header.length
+                    }))
+                ]);
+            }
+        }
+    }
+});
+
+test('conditional constant headers accept Zs and tabs before and after the hash', () => {
+    for (const space of [
+        ' ',
+        '\t',
+        '\u00A0',
+        '\u1680',
+        '\u2000',
+        '\u2001',
+        '\u2002',
+        '\u2003',
+        '\u2004',
+        '\u2005',
+        '\u2006',
+        '\u2007',
+        '\u2008',
+        '\u2009',
+        '\u200A',
+        '\u202F',
+        '\u205F',
+        '\u3000'
+    ]) {
+        assert.deepEqual(tokenize(space + '#' + space + 'Const'), [
+            { kind: 'whitespace', text: space, offset: 0 },
+            { kind: 'directive', text: '#' + space + 'Const', offset: 1 }
+        ]);
+    }
+});
+
+test('conditional constant headers preserve assignment components and UTF-16 offsets', () => {
+    assert.deepEqual(
+        tokenize('#Const café = "😀"\r\n\t#Const [名] = &HFFUL\u2019x'),
+        [
+            { kind: 'directive', text: '#Const', offset: 0 },
+            { kind: 'whitespace', text: ' ', offset: 6 },
+            { kind: 'word', text: 'café', offset: 7 },
+            { kind: 'whitespace', text: ' ', offset: 11 },
+            { kind: 'other', text: '=', offset: 12 },
+            { kind: 'whitespace', text: ' ', offset: 13 },
+            { kind: 'string', text: '"😀"', offset: 14 },
+            { kind: 'newline', text: '\r\n', offset: 18 },
+            { kind: 'whitespace', text: '\t', offset: 20 },
+            { kind: 'directive', text: '#Const', offset: 21 },
+            { kind: 'whitespace', text: ' ', offset: 27 },
+            { kind: 'bracketedIdentifier', text: '[名]', offset: 28 },
+            { kind: 'whitespace', text: ' ', offset: 31 },
+            { kind: 'other', text: '=', offset: 32 },
+            { kind: 'whitespace', text: ' ', offset: 33 },
+            { kind: 'number', text: '&HFFUL', offset: 34 },
+            { kind: 'comment', text: '\u2019x', offset: 40 }
+        ]
+    );
+});
+
+test('conditional constant header prefixes and unsupported directives retain fallback', () => {
+    for (const source of [
+        '#Con',
+        '#Constant',
+        '#Consté',
+        '#Const\u0301',
+        '#Const\u200C',
+        '#Const１',
+        '#Const_',
+        '#Const=',
+        '#Const[名]',
+        '#Const?',
+        '#Const#',
+        '#\uFEFFConst',
+        '#\u200BConst',
+        '#\u0085Const',
+        '#\vConst',
+        '#\fConst',
+        '#End Const x = 1',
+        '#If DEBUG Then',
+        '#End If',
+        '#ExternalSource("x", 1)'
+    ]) {
+        assert.deepEqual(tokenize(source), [
+            { kind: 'other', text: '#', offset: 0 },
+            ...tokenize(source.slice(1)).map((token) => ({
+                ...token,
+                offset: token.offset + 1
+            }))
+        ]);
+    }
+});
+
+test('conditional constant headers require physical line starts and stay opaque in comments', () => {
+    for (const prefix of [
+        'x ',
+        ': ',
+        '. ',
+        '!\t',
+        '[名] ',
+        '\uFEFF',
+        '\u200B',
+        '\v'
+    ]) {
+        const source = prefix + '#Const x = 1';
+        assert.ok(
+            tokenize(source).every((token) => token.kind !== 'directive'),
+            source
+        );
+    }
+    for (const [source, kind] of [
+        ['"#Const x = 1"', 'string'],
+        ['\u201C#Const\u201D', 'string'],
+        ["'#Const x = 1", 'comment'],
+        ['\u2018#Const x = 1', 'comment'],
+        ['REM #Const x = 1', 'comment']
+    ] as const) {
+        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+    }
+});
+
+test('conditional constant recognition preserves incomplete tails and newline recovery', () => {
+    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+        for (const tail of [' x =', ' x = "open', " x = _ 'comment"]) {
+            const firstLine = '#Const' + tail;
+            assert.deepEqual(tokenize(firstLine + newline + '#Const'), [
+                { kind: 'directive', text: '#Const', offset: 0 },
+                ...tokenize(tail + newline).map((token) => ({
+                    ...token,
+                    offset: token.offset + 6
+                })),
+                {
+                    kind: 'directive',
+                    text: '#Const',
+                    offset: firstLine.length + newline.length
+                }
+            ]);
+        }
+    }
 });
 
 test('combined literals retain date/time spelling and separator whitespace', () => {

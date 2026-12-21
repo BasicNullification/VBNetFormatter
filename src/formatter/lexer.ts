@@ -93,15 +93,25 @@ export function tokenize(source: string): Token[] {
             if (beforeIndent === undefined || beforeIndent.kind === 'newline') {
                 let end = index + 1;
                 while (whitespace.test(source.charAt(end))) end++;
+                let hasEnd = false;
                 if (
                     source.slice(end, end + 3).toLowerCase() === 'end' &&
                     whitespace.test(source.charAt(end + 3))
                 ) {
+                    hasEnd = true;
                     end += 3;
                     while (whitespace.test(source.charAt(end))) end++;
                 }
-                if (source.slice(end, end + 6).toLowerCase() === 'region') {
-                    end += 6;
+                let keywordLength = 0;
+                if (source.slice(end, end + 6).toLowerCase() === 'region')
+                    keywordLength = 6;
+                else if (
+                    !hasEnd &&
+                    source.slice(end, end + 5).toLowerCase() === 'const'
+                )
+                    keywordLength = 5;
+                if (keywordLength > 0) {
+                    end += keywordLength;
                     const next = source.charAt(end);
                     if (
                         next === '' ||
@@ -110,8 +120,8 @@ export function tokenize(source: string): Token[] {
                         singleQuote.test(next) ||
                         doubleQuote.test(next)
                     ) {
-                        // Group only the header; title/comment validity and
-                        // region nesting belong to a future syntax layer.
+                        // Group only the header; directive arguments and
+                        // surrounding syntax are not validated here.
                         tokens.push({
                             kind: 'directive',
                             text: source.slice(start, end),
