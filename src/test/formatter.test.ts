@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'bounded identifier type characters', source: '\uFEFFDim café$ = "😀"\r\nFunction F%(x&, y@, z!, d#)\u2028REM$ = 42%\nobj!名 = [x]$\r _%\n' },
 	{ name: 'initial BOM before REM with mixed line endings', source: '\uFEFFReM\u2003😀 "text" [名] : _\r\nREM\u2028Dim x = 42UL\n\uFEFFREM fallback\r' },
 	{ name: 'initial BOM before directive headers', source: '\uFEFF\t\u2003#Region "😀"\r\n#Const café = 42UL\u2028#End Region\n\uFEFF#If x Then\r' },
 	{
@@ -2119,6 +2120,142 @@ test('adjacent brackets and following comments keep their boundaries', () => {
 		{ kind: 'bracketedIdentifier', text: '[Class]', offset: 1 },
 		{ kind: 'other', text: ']', offset: 8 },
 		{ kind: 'comment', text: "'[Sub]", offset: 9 }
+	]);
+});
+
+test('identifier type characters retain separate tokens for names and keywords', () => {
+	for (const name of ['value', 'VaLuE', 'Class', 'REM', 'café', 'e\u0301', '\u{10400}２', '_name', '‿名', 'a\u200Cb']) {
+		for (const suffix of ['%', '&', '@', '!', '#', '$']) {
+			assert.deepEqual(tokenize(name + suffix), [
+				{ kind: 'word', text: name, offset: 0 },
+				{ kind: 'typeCharacter', text: suffix, offset: name.length }
+			]);
+		}
+	}
+});
+
+test('identifier type characters accept bounded punctuation and quote boundaries', () => {
+	for (const suffix of ['%', '&', '@', '!', '#', '$']) {
+		for (const boundary of ['(', ')', ',', '.', ':', '+', '-', '*', '/', '\\', '^', '=', '<', '>', "'text", '\u2018text', '\u2019text', '"text"', '\u201Ctext\u201D']) {
+			assert.deepEqual(tokenize('name' + suffix + boundary), [
+				{ kind: 'word', text: 'name', offset: 0 },
+				{ kind: 'typeCharacter', text: suffix, offset: 4 },
+				...tokenize(boundary).map((token) => ({ ...token, offset: token.offset + 5 }))
+			]);
+		}
+	}
+});
+
+test('identifier type characters preserve Zs and tab separators and UTF-16 offsets', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const suffix of ['%', '&', '@', '!', '#', '$']) {
+			assert.deepEqual(tokenize('"😀" ' + '\u{10400}' + suffix + space), [
+				{ kind: 'string', text: '"😀"', offset: 0 },
+				{ kind: 'whitespace', text: ' ', offset: 4 },
+				{ kind: 'word', text: '\u{10400}', offset: 5 },
+				{ kind: 'typeCharacter', text: suffix, offset: 7 },
+				{ kind: 'whitespace', text: space, offset: 8 }
+			]);
+		}
+	}
+});
+
+test('identifier type characters stop before every supported physical newline', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const suffix of ['%', '&', '@', '!', '#', '$']) {
+			assert.deepEqual(tokenize('name' + suffix + newline + '#Const x = 1'), [
+				{ kind: 'word', text: 'name', offset: 0 },
+				{ kind: 'typeCharacter', text: suffix, offset: 4 },
+				{ kind: 'newline', text: newline, offset: 5 },
+				...tokenize('#Const x = 1').map((token) => ({ ...token, offset: token.offset + 5 + newline.length }))
+			]);
+		}
+	}
+});
+
+test('identifier type characters exclude detached suffixes and lone connectors', () => {
+	for (const suffix of ['%', '&', '@', '!', '#', '$']) {
+		for (const prefix of ['', '_', '‿', ' ', 'name ', 'name\t', 'name\u2003', '[name]', '[Class]']) {
+			assert.ok(
+				tokenize(prefix + suffix).every((token) => token.kind !== 'typeCharacter'),
+				prefix + suffix
+			);
+		}
+	}
+	assert.ok(tokenize(' _\n').some((token) => token.kind === 'lineContinuation'));
+});
+
+test('identifier type characters conservatively exclude joined and unsupported boundaries', () => {
+	for (const suffix of ['%', '&', '@', '!', '#', '$']) {
+		for (const tail of ['name', 'é', '\u{10400}', '_name', '1', '\u0301', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '[name]', ']', '{', '}', '%', '&', '@', '!', '#', '$']) {
+			assert.ok(
+				tokenize('name' + suffix + tail).every((token) => token.kind !== 'typeCharacter'),
+				suffix + tail
+			);
+		}
+	}
+});
+
+test('identifier type characters preserve exclamation member access and REM exclusions', () => {
+	for (const member of ['Name', 'REM', 'café', '\u{10400}', '_name', '[Name]']) {
+		assert.deepEqual(tokenize('obj!' + member + ' text').slice(0, 2), [
+			{ kind: 'word', text: 'obj', offset: 0 },
+			{ kind: 'other', text: '!', offset: 3 }
+		]);
+	}
+	assert.deepEqual(tokenize('obj! REM text'), [
+		{ kind: 'word', text: 'obj', offset: 0 },
+		{ kind: 'typeCharacter', text: '!', offset: 3 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'word', text: 'REM', offset: 5 },
+		{ kind: 'whitespace', text: ' ', offset: 8 },
+		{ kind: 'word', text: 'text', offset: 9 }
+	]);
+	assert.deepEqual(tokenize('REM$ '), [
+		{ kind: 'word', text: 'REM', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 3 },
+		{ kind: 'whitespace', text: ' ', offset: 4 }
+	]);
+});
+
+test('identifier type-character text remains opaque in literals and comments', () => {
+	for (const [source, kind] of [
+		['"name$ value%"', 'string'],
+		["'name!", 'comment'],
+		['\u2019name#', 'comment'],
+		['REM name&', 'comment'],
+		['42%', 'number'],
+		['42#', 'number'],
+		['"a"c', 'character'],
+		['#1/2/2026#', 'date']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('#Const name$ = 1').slice(0, 4), [
+		{ kind: 'directive', text: '#Const', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 6 },
+		{ kind: 'word', text: 'name', offset: 7 },
+		{ kind: 'typeCharacter', text: '$', offset: 11 }
 	]);
 });
 

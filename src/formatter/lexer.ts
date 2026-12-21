@@ -13,6 +13,7 @@ export type TokenKind =
 	| 'bracketedIdentifier'
 	| 'number'
 	| 'word'
+	| 'typeCharacter'
 	| 'other';
 
 export interface Token {
@@ -333,6 +334,23 @@ export function tokenize(source: string): Token[] {
 		}
 
 		tokens.push({ kind, text: source.slice(start, index), offset: start });
+		// Keep attached identifier type characters separate from the word.
+		// Conservative boundaries exclude !member, joined names/operators
+		// and repeated suffixes; lone connectors are not identifier names.
+		if (kind === 'word' && !/^\p{Pc}$/u.test(source.slice(start, index)) && /^[%&@!#$]$/.test(source.charAt(index))) {
+			const afterSuffix = source.charAt(index + 1);
+			if (
+				afterSuffix === '' ||
+				whitespace.test(afterSuffix) ||
+				lineTerminator.test(afterSuffix) ||
+				singleQuote.test(afterSuffix) ||
+				doubleQuote.test(afterSuffix) ||
+				/[(),.:+\-*/\\^=<>]/.test(afterSuffix)
+			) {
+				tokens.push({ kind: 'typeCharacter', text: source.charAt(index), offset: index });
+				index++;
+			}
+		}
 	}
 
 	return tokens;
