@@ -1,5 +1,14 @@
 {
-    "trailingComma": "none",
-    "tabWidth": 4,
-    "singleQuote": true
+	"trailingComma": "none",
+	"tabWidth": 4,
+	"singleQuote": true,
+	"overrides": [
+		{
+			"files": "*.test.ts",
+			"options": {
+				"objectWrap": "collapse",
+				"printWidth": 200
+			}
+		}
+	]
 }

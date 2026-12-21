@@ -7,3499 +7,2352 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
-    { name: 'empty input', source: '' },
-    {
-        name: 'mixed line endings',
-        source: 'Module M\r\n\tDim x = 1\rEnd Module\n'
-    },
-    { name: 'whitespace and blank lines', source: ' \t\r\n\n\t ' },
-    {
-        name: 'explicit continuations and unsupported tails',
-        source: "Dim x = 1 + _\r\n\t2 +\u00A0_\u2003\u2028 3\nDim y = _\rDim z = _ ' later\n"
-    },
-    {
-        name: 'apostrophe comments after explicit continuations',
-        source: "Dim x = 1 + _ '😀 _\r\n2 +\u00A0_\u2003\u2018text\u20283 + _\u2019\nDim y = _ 'incomplete"
-    },
-    {
-        name: 'Unicode line terminators and recovery',
-        source: 'Dim x = 1F\u2028REM text _\u2029"open\u2028Dim [名] = "a"c\r\n'
-    },
-    {
-        name: 'Unicode spaces and mixed whitespace runs',
-        source: '\u00A0\tDim\u2003x = 42\r\n \u202F\u3000\n"\u00A0"\rREM \u2003text'
-    },
-    {
-        name: 'escaped quotes and comments',
-        source: 'Dim s = "it\'s ""VB""" \' café'
-    },
-    {
-        name: 'Unicode apostrophe comments and recovery',
-        source: 'Dim x = 42UL\u2018"😀" _\r\n"a"c\u2019[名] REM\u2028\u2018\u2019\nDim s = "\u2018text\u2019"\r'
-    },
-    {
-        name: 'Unicode double quotes and mixed escapes',
-        source: 'Dim s = \u201C😀\u201D"text\u201D\r\nDim c = \u201Dé"c\u2018comment\u2028Dim x = \u201Copen\n'
-    },
-    { name: 'unterminated string', source: 'Dim s = "unfinished\r\nDim x = 1' },
-    {
-        name: 'character literals and unsupported contents',
-        source: 'Dim a = "é"c\r\nDim q = """"C\nDim x = "😀"c\rDim y = ""c'
-    },
-    {
-        name: 'bracketed identifiers and REM',
-        source: '[Class] = 1 : REM "comment"'
-    },
-    {
-        name: 'REM comments and newline recovery',
-        source: '\tReM 😀 "text" [Class] : _\r\nDim x = 1 REM trailing\rREM\n'
-    },
-    {
-        name: 'Unicode-separated REM comments',
-        source: '\u00A0ReM\u2003"😀" _\u2028Dim x = 1\u3000REM\u202Ftext\r\n'
-    },
-    {
-        name: 'numeric and date literals',
-        source: 'Dim n = &HFFUL : Dim d = #12/19/2026#'
-    },
-    {
-        name: 'date-only literals and incomplete dates',
-        source: 'Dim d = # 012-020-2026 #\r\nDim e = #1/2/0001#\nDim x = #1/2/\r'
-    },
-    {
-        name: 'time-only literals and incomplete times',
-        source: 'Dim t = # 01:02:03 pM #\r\nDim u = #1AM#\nDim x = #12:\r'
-    },
-    {
-        name: 'combined date and time literals',
-        source: 'Dim d = # 01-02-2026\t03:04:05 pM #\r\nDim e = #1/2/2026 1AM#\nDim x = #1/2/2026 12:\r'
-    },
-    {
-        name: 'Unicode spaces inside date and time literals',
-        source: 'Dim d = #\u00A001/02/2026\u200312:30\u202FpM\u3000#\r\nDim t = #1\u1680AM#\u2028Dim x = #12:\u200330#\r'
-    },
-    {
-        name: 'decimal integers with signs and leading zeros',
-        source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n'
-    },
-    {
-        name: 'decimal integral suffixes',
-        source: 'Dim n = -00042uL\r\nDim m = 12% : Dim k = 34&\nREM 99US\r'
-    },
-    {
-        name: 'decimal digit separators and incomplete groups',
-        source: 'Dim n = -001_000_000uL\r\nDim m = 12_\nREM 9_000\r'
-    },
-    {
-        name: 'hexadecimal integers and incomplete prefixes',
-        source: 'Dim n = -&h_00ff_FFuL\r\nDim m = &H\nREM &HFFFF\r'
-    },
-    {
-        name: 'binary integers and incomplete prefixes',
-        source: 'Dim n = -&b_0010_1100uL\r\nDim m = &B_\nREM &B1010\r'
-    },
-    {
-        name: 'octal integers and incomplete prefixes',
-        source: 'Dim n = -&o_007_654uL\r\nDim m = &O_\nREM &O777\r'
-    },
-    {
-        name: 'decimal fractions and incomplete decimal points',
-        source: 'Dim x = -001_234.50_00\r\nDim y = +.25\nDim z = 12.\r'
-    },
-    {
-        name: 'decimal exponents and incomplete exponent signs',
-        source: 'Dim x = -001_234.50e-0_2\r\nDim y = .5E+1\nDim z = 1e+\r'
-    },
-    {
-        name: 'floating-point suffixes',
-        source: 'Dim x = -001_234.50e-0_2f\r\nDim y = .5@\nDim z = 42#\r'
-    },
-    {
-        name: 'literal suffixes before Unicode spaces',
-        source: 'Dim x = 42UL\u00A0+ &HFFS\u2003\r\nDim y = .5F\u3000\nDim c = "é"c\u202F\r'
-    },
-    {
-        name: 'directives',
-        source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If'
-    },
-    {
-        name: 'region headers and unsupported directive forms',
-        source: '\t#\u00A0rEgIoN \u201C😀 "\u201Dtitle\u201D\r\n#eNd\u2003ReGiOn\u2019comment\u2028#RegionName\n#Region "unfinished\r'
-    },
-    {
-        name: 'conditional constant headers and incomplete assignments',
-        source: '\t#\u00A0cOnSt café = "😀"\r\n#Const [名] = &HFFUL\u2019text\u2028#Const x = _ \'more\n1\r#Const unfinished ='
-    },
-    {
-        name: 'interpolation',
-        source: 'Dim s = $"value: {If(ok, "yes", "no")}"'
-    },
-    {
-        name: 'XML contents',
-        source: 'Dim x = <a attr=" x ">\r\n  café <%= value %>\r\n</a>'
-    },
-    {
-        name: 'Unicode and BOM',
-        source: '\uFEFFDim café = "😀 e\u0301 日本語"\u00A0\n'
-    },
-    {
-        name: 'Unicode identifier categories and supplementary letters',
-        source: 'Dim café = 日本語\r\nDim e\u0301 = \u{10400}２\nDim a\u200Cb = ‿name\r'
-    },
-    {
-        name: 'Unicode bracketed identifiers and incomplete names',
-        source: 'Dim [café] = [\u{10400}２]\r\nDim [e\u0301] = [‿名]\nDim x = [日本語\r'
-    },
-    {
-        name: 'incomplete block and continuation',
-        source: 'Module M\nDim x = 1 + _\n'
-    }
+	{ name: 'empty input', source: '' },
+	{ name: 'mixed line endings', source: 'Module M\r\n\tDim x = 1\rEnd Module\n' },
+	{ name: 'whitespace and blank lines', source: ' \t\r\n\n\t ' },
+	{ name: 'explicit continuations and unsupported tails', source: "Dim x = 1 + _\r\n\t2 +\u00A0_\u2003\u2028 3\nDim y = _\rDim z = _ ' later\n" },
+	{ name: 'apostrophe comments after explicit continuations', source: "Dim x = 1 + _ '😀 _\r\n2 +\u00A0_\u2003\u2018text\u20283 + _\u2019\nDim y = _ 'incomplete" },
+	{ name: 'Unicode line terminators and recovery', source: 'Dim x = 1F\u2028REM text _\u2029"open\u2028Dim [名] = "a"c\r\n' },
+	{ name: 'Unicode spaces and mixed whitespace runs', source: '\u00A0\tDim\u2003x = 42\r\n \u202F\u3000\n"\u00A0"\rREM \u2003text' },
+	{ name: 'escaped quotes and comments', source: 'Dim s = "it\'s ""VB""" \' café' },
+	{ name: 'Unicode apostrophe comments and recovery', source: 'Dim x = 42UL\u2018"😀" _\r\n"a"c\u2019[名] REM\u2028\u2018\u2019\nDim s = "\u2018text\u2019"\r' },
+	{ name: 'Unicode double quotes and mixed escapes', source: 'Dim s = \u201C😀\u201D"text\u201D\r\nDim c = \u201Dé"c\u2018comment\u2028Dim x = \u201Copen\n' },
+	{ name: 'unterminated string', source: 'Dim s = "unfinished\r\nDim x = 1' },
+	{ name: 'character literals and unsupported contents', source: 'Dim a = "é"c\r\nDim q = """"C\nDim x = "😀"c\rDim y = ""c' },
+	{ name: 'bracketed identifiers and REM', source: '[Class] = 1 : REM "comment"' },
+	{ name: 'REM comments and newline recovery', source: '\tReM 😀 "text" [Class] : _\r\nDim x = 1 REM trailing\rREM\n' },
+	{ name: 'Unicode-separated REM comments', source: '\u00A0ReM\u2003"😀" _\u2028Dim x = 1\u3000REM\u202Ftext\r\n' },
+	{ name: 'numeric and date literals', source: 'Dim n = &HFFUL : Dim d = #12/19/2026#' },
+	{ name: 'date-only literals and incomplete dates', source: 'Dim d = # 012-020-2026 #\r\nDim e = #1/2/0001#\nDim x = #1/2/\r' },
+	{ name: 'time-only literals and incomplete times', source: 'Dim t = # 01:02:03 pM #\r\nDim u = #1AM#\nDim x = #12:\r' },
+	{ name: 'combined date and time literals', source: 'Dim d = # 01-02-2026\t03:04:05 pM #\r\nDim e = #1/2/2026 1AM#\nDim x = #1/2/2026 12:\r' },
+	{ name: 'Unicode spaces inside date and time literals', source: 'Dim d = #\u00A001/02/2026\u200312:30\u202FpM\u3000#\r\nDim t = #1\u1680AM#\u2028Dim x = #12:\u200330#\r' },
+	{ name: 'decimal integers with signs and leading zeros', source: 'Dim n = -00042\r\nDim m = +123456789012345678901234567890\n' },
+	{ name: 'decimal integral suffixes', source: 'Dim n = -00042uL\r\nDim m = 12% : Dim k = 34&\nREM 99US\r' },
+	{ name: 'decimal digit separators and incomplete groups', source: 'Dim n = -001_000_000uL\r\nDim m = 12_\nREM 9_000\r' },
+	{ name: 'hexadecimal integers and incomplete prefixes', source: 'Dim n = -&h_00ff_FFuL\r\nDim m = &H\nREM &HFFFF\r' },
+	{ name: 'binary integers and incomplete prefixes', source: 'Dim n = -&b_0010_1100uL\r\nDim m = &B_\nREM &B1010\r' },
+	{ name: 'octal integers and incomplete prefixes', source: 'Dim n = -&o_007_654uL\r\nDim m = &O_\nREM &O777\r' },
+	{ name: 'decimal fractions and incomplete decimal points', source: 'Dim x = -001_234.50_00\r\nDim y = +.25\nDim z = 12.\r' },
+	{ name: 'decimal exponents and incomplete exponent signs', source: 'Dim x = -001_234.50e-0_2\r\nDim y = .5E+1\nDim z = 1e+\r' },
+	{ name: 'floating-point suffixes', source: 'Dim x = -001_234.50e-0_2f\r\nDim y = .5@\nDim z = 42#\r' },
+	{ name: 'literal suffixes before Unicode spaces', source: 'Dim x = 42UL\u00A0+ &HFFS\u2003\r\nDim y = .5F\u3000\nDim c = "é"c\u202F\r' },
+	{ name: 'directives', source: '#If DEBUG Then\n#Region "Name"\n#End Region\n#End If' },
+	{ name: 'region headers and unsupported directive forms', source: '\t#\u00A0rEgIoN \u201C😀 "\u201Dtitle\u201D\r\n#eNd\u2003ReGiOn\u2019comment\u2028#RegionName\n#Region "unfinished\r' },
+	{ name: 'conditional constant headers and incomplete assignments', source: '\t#\u00A0cOnSt café = "😀"\r\n#Const [名] = &HFFUL\u2019text\u2028#Const x = _ \'more\n1\r#Const unfinished =' },
+	{ name: 'interpolation', source: 'Dim s = $"value: {If(ok, "yes", "no")}"' },
+	{ name: 'XML contents', source: 'Dim x = <a attr=" x ">\r\n  café <%= value %>\r\n</a>' },
+	{ name: 'Unicode and BOM', source: '\uFEFFDim café = "😀 e\u0301 日本語"\u00A0\n' },
+	{ name: 'Unicode identifier categories and supplementary letters', source: 'Dim café = 日本語\r\nDim e\u0301 = \u{10400}２\nDim a\u200Cb = ‿name\r' },
+	{ name: 'Unicode bracketed identifiers and incomplete names', source: 'Dim [café] = [\u{10400}２]\r\nDim [e\u0301] = [‿名]\nDim x = [日本語\r' },
+	{ name: 'incomplete block and continuation', source: 'Module M\nDim x = 1 + _\n' }
 ];
 
 for (const { name, source } of preservationCases) {
-    test(`lossless tokenization: ${name}`, () => {
-        const tokens = tokenize(source);
-        assert.equal(tokens.map((token) => token.text).join(''), source);
-        let offset = 0;
-        for (const token of tokens) {
-            assert.ok(token.text.length > 0, 'tokens must make progress');
-            assert.equal(token.offset, offset);
-            assert.equal(
-                token.text,
-                source.slice(offset, offset + token.text.length)
-            );
-            offset += token.text.length;
-        }
-        assert.equal(offset, source.length);
-    });
+	test(`lossless tokenization: ${name}`, () => {
+		const tokens = tokenize(source);
+		assert.equal(tokens.map((token) => token.text).join(''), source);
+		let offset = 0;
+		for (const token of tokens) {
+			assert.ok(token.text.length > 0, 'tokens must make progress');
+			assert.equal(token.offset, offset);
+			assert.equal(token.text, source.slice(offset, offset + token.text.length));
+			offset += token.text.length;
+		}
+		assert.equal(offset, source.length);
+	});
 
-    test(`baseline formatting preserves source and is idempotent: ${name}`, () => {
-        for (const options of [
-            { tabSize: 4, insertSpaces: true },
-            { tabSize: 2, insertSpaces: true },
-            { tabSize: 4, insertSpaces: false }
-        ]) {
-            const formatted = formatDocument(source, options);
-            assert.equal(formatted, source);
-            assert.equal(formatDocument(formatted, options), formatted);
-        }
-    });
+	test(`baseline formatting preserves source and is idempotent: ${name}`, () => {
+		for (const options of [
+			{ tabSize: 4, insertSpaces: true },
+			{ tabSize: 2, insertSpaces: true },
+			{ tabSize: 4, insertSpaces: false }
+		]) {
+			const formatted = formatDocument(source, options);
+			assert.equal(formatted, source);
+			assert.equal(formatDocument(formatted, options), formatted);
+		}
+	});
 }
 
 test('CRLF is one newline token; standalone CR and LF remain distinct', () => {
-    assert.deepEqual(tokenize('\r\n\r\n\n\r'), [
-        { kind: 'newline', text: '\r\n', offset: 0 },
-        { kind: 'newline', text: '\r\n', offset: 2 },
-        { kind: 'newline', text: '\n', offset: 4 },
-        { kind: 'newline', text: '\r', offset: 5 }
-    ]);
+	assert.deepEqual(tokenize('\r\n\r\n\n\r'), [
+		{ kind: 'newline', text: '\r\n', offset: 0 },
+		{ kind: 'newline', text: '\r\n', offset: 2 },
+		{ kind: 'newline', text: '\n', offset: 4 },
+		{ kind: 'newline', text: '\r', offset: 5 }
+	]);
 });
 
 test('an unterminated string stops before a newline', () => {
-    assert.deepEqual(tokenize('"open\r\nNext'), [
-        { kind: 'string', text: '"open', offset: 0 },
-        { kind: 'newline', text: '\r\n', offset: 5 },
-        { kind: 'word', text: 'Next', offset: 7 }
-    ]);
+	assert.deepEqual(tokenize('"open\r\nNext'), [
+		{ kind: 'string', text: '"open', offset: 0 },
+		{ kind: 'newline', text: '\r\n', offset: 5 },
+		{ kind: 'word', text: 'Next', offset: 7 }
+	]);
 });
 
 test('character literals preserve casing, BMP contents and escaped quotes', () => {
-    for (const content of [
-        'A',
-        'é',
-        '日',
-        ' ',
-        '\t',
-        "'",
-        '[',
-        '1',
-        '\u0301',
-        '\u0000',
-        '""'
-    ]) {
-        for (const suffix of ['C', 'c']) {
-            const source = `"${content}"${suffix}`;
-            assert.deepEqual(tokenize(source), [
-                { kind: 'character', text: source, offset: 0 }
-            ]);
-        }
-    }
+	for (const content of ['A', 'é', '日', ' ', '\t', "'", '[', '1', '\u0301', '\u0000', '""']) {
+		for (const suffix of ['C', 'c']) {
+			const source = `"${content}"${suffix}`;
+			assert.deepEqual(tokenize(source), [{ kind: 'character', text: source, offset: 0 }]);
+		}
+	}
 });
 
 test('character suffixes stop before supported separators and punctuation', () => {
-    for (const suffix of ['C', 'c']) {
-        for (const boundary of [
-            ' ',
-            '\t',
-            '\r',
-            '\n',
-            '\r\n',
-            '(',
-            ')',
-            ',',
-            '.',
-            ':',
-            '+',
-            '-',
-            '*',
-            '/',
-            '\\',
-            '^',
-            '=',
-            '<',
-            '>',
-            "'comment",
-            '"text"'
-        ]) {
-            const literal = `"a"${suffix}`;
-            assert.deepEqual(tokenize(literal + boundary), [
-                { kind: 'character', text: literal, offset: 0 },
-                ...tokenize(boundary).map((token) => ({
-                    ...token,
-                    offset: literal.length + token.offset
-                }))
-            ]);
-        }
-    }
+	for (const suffix of ['C', 'c']) {
+		for (const boundary of [' ', '\t', '\r', '\n', '\r\n', '(', ')', ',', '.', ':', '+', '-', '*', '/', '\\', '^', '=', '<', '>', "'comment", '"text"']) {
+			const literal = `"a"${suffix}`;
+			assert.deepEqual(tokenize(literal + boundary), [
+				{ kind: 'character', text: literal, offset: 0 },
+				...tokenize(boundary).map((token) => ({ ...token, offset: literal.length + token.offset }))
+			]);
+		}
+	}
 });
 
 test('unsupported character suffix boundaries retain separate tokens', () => {
-    for (const tail of [
-        'Class',
-        'c2',
-        'C_name',
-        'Cc',
-        'Cé',
-        'C\u0301',
-        'C１',
-        'C?',
-        'C!',
-        'C#',
-        'C$',
-        'C&',
-        'C['
-    ]) {
-        assert.deepEqual(tokenize(`"a"${tail}`), [
-            { kind: 'string', text: '"a"', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: 3 + token.offset
-            }))
-        ]);
-    }
+	for (const tail of ['Class', 'c2', 'C_name', 'Cc', 'Cé', 'C\u0301', 'C１', 'C?', 'C!', 'C#', 'C$', 'C&', 'C[']) {
+		assert.deepEqual(tokenize(`"a"${tail}`), [{ kind: 'string', text: '"a"', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: 3 + token.offset }))]);
+	}
 });
 
 test('empty, multi-character and unsupported Unicode contents remain strings', () => {
-    for (const literal of [
-        '""',
-        '"ab"',
-        '"e\u0301"',
-        '"😀"',
-        '"\uD800"',
-        '"\uDC00"',
-        '"a"""',
-        '""""""'
-    ]) {
-        assert.deepEqual(tokenize(literal + 'c'), [
-            { kind: 'string', text: literal, offset: 0 },
-            { kind: 'word', text: 'c', offset: literal.length }
-        ]);
-    }
+	for (const literal of ['""', '"ab"', '"e\u0301"', '"😀"', '"\uD800"', '"\uDC00"', '"a"""', '""""""']) {
+		assert.deepEqual(tokenize(literal + 'c'), [
+			{ kind: 'string', text: literal, offset: 0 },
+			{ kind: 'word', text: 'c', offset: literal.length }
+		]);
+	}
 });
 
 test('incomplete character candidates recover at each physical newline', () => {
-    for (const newline of ['\r\n', '\r', '\n']) {
-        assert.deepEqual(tokenize('"a' + newline + '"b"c'), [
-            { kind: 'string', text: '"a', offset: 0 },
-            { kind: 'newline', text: newline, offset: 2 },
-            { kind: 'character', text: '"b"c', offset: 2 + newline.length }
-        ]);
-    }
-    for (const source of ['"', '"a', '"ac', '"""c']) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'string', text: source, offset: 0 }
-        ]);
-    }
+	for (const newline of ['\r\n', '\r', '\n']) {
+		assert.deepEqual(tokenize('"a' + newline + '"b"c'), [
+			{ kind: 'string', text: '"a', offset: 0 },
+			{ kind: 'newline', text: newline, offset: 2 },
+			{ kind: 'character', text: '"b"c', offset: 2 + newline.length }
+		]);
+	}
+	for (const source of ['"', '"a', '"ac', '"""c']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'string', text: source, offset: 0 }]);
+	}
 });
 
 test('character tokens preserve UTF-16 offsets, member access and comments', () => {
-    assert.deepEqual(tokenize('"😀" "é"c.ToString()\'"a"c'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'character', text: '"é"c', offset: 5 },
-        { kind: 'other', text: '.', offset: 9 },
-        { kind: 'word', text: 'ToString', offset: 10 },
-        { kind: 'other', text: '(', offset: 18 },
-        { kind: 'other', text: ')', offset: 19 },
-        { kind: 'comment', text: '\'"a"c', offset: 20 }
-    ]);
-    assert.deepEqual(tokenize('REM "a"c'), [
-        { kind: 'comment', text: 'REM "a"c', offset: 0 }
-    ]);
+	assert.deepEqual(tokenize('"😀" "é"c.ToString()\'"a"c'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'character', text: '"é"c', offset: 5 },
+		{ kind: 'other', text: '.', offset: 9 },
+		{ kind: 'word', text: 'ToString', offset: 10 },
+		{ kind: 'other', text: '(', offset: 18 },
+		{ kind: 'other', text: ')', offset: 19 },
+		{ kind: 'comment', text: '\'"a"c', offset: 20 }
+	]);
+	assert.deepEqual(tokenize('REM "a"c'), [{ kind: 'comment', text: 'REM "a"c', offset: 0 }]);
 });
 
 test('ordinary strings and whitespace-separated character suffixes stay separate', () => {
-    assert.deepEqual(tokenize('"a" c """a""c"'), [
-        { kind: 'string', text: '"a"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 3 },
-        { kind: 'word', text: 'c', offset: 4 },
-        { kind: 'whitespace', text: ' ', offset: 5 },
-        { kind: 'string', text: '"""a""c"', offset: 6 }
-    ]);
+	assert.deepEqual(tokenize('"a" c """a""c"'), [
+		{ kind: 'string', text: '"a"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 3 },
+		{ kind: 'word', text: 'c', offset: 4 },
+		{ kind: 'whitespace', text: ' ', offset: 5 },
+		{ kind: 'string', text: '"""a""c"', offset: 6 }
+	]);
 });
 
 test('date-only literals preserve delimiters, separators, zeros and padding', () => {
-    for (const source of [
-        '#12/20/2026#',
-        '#1-2-0001#',
-        '# 012/020/2026 #',
-        '#\t1-2-2026\t #',
-        '#0/99/00#',
-        '#12345678901234567890/00000000000000001/99999999999999999999#'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'date', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['#12/20/2026#', '#1-2-0001#', '# 012/020/2026 #', '#\t1-2-2026\t #', '#0/99/00#', '#12345678901234567890/00000000000000001/99999999999999999999#']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'date', text: source, offset: 0 }]);
+	}
 });
 
 test('date-only delimiters preserve adjacent punctuation and identifiers', () => {
-    for (const tail of [
-        ' ',
-        '\t',
-        '\r\n',
-        '(',
-        ')',
-        ',',
-        '.',
-        ':',
-        '+',
-        '-',
-        '*',
-        '/',
-        '\\',
-        '^',
-        '=',
-        '<',
-        '>',
-        '&',
-        '?',
-        'value',
-        'é',
-        "'comment",
-        '"text"'
-    ]) {
-        const literal = '#1/2/2026#';
-        assert.deepEqual(tokenize(literal + tail), [
-            { kind: 'date', text: literal, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: literal.length + token.offset
-            }))
-        ]);
-    }
+	for (const tail of [' ', '\t', '\r\n', '(', ')', ',', '.', ':', '+', '-', '*', '/', '\\', '^', '=', '<', '>', '&', '?', 'value', 'é', "'comment", '"text"']) {
+		const literal = '#1/2/2026#';
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'date', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: literal.length + token.offset }))]);
+	}
 });
 
 test('unsupported date shapes keep the opening hash and fallback components', () => {
-    for (const source of [
-        '#',
-        '##',
-        '# #',
-        '#1#',
-        '#1/2#',
-        '#/2/2026#',
-        '#1//2026#',
-        '#1/2/#',
-        '#1/2/2026',
-        '#1/2-2026#',
-        '#1-2/2026#',
-        '#1 /2/2026#',
-        '#1/ 2/2026#',
-        '#1/2/ 2026#',
-        '#1_0/2/2026#',
-        '#+1/2/2026#',
-        '#１/2/2026#',
-        '#1.2.2026#',
-        '#January 2, 2026#',
-        '#1/2/2026text#'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'other', text: '#', offset: 0 },
-            ...tokenize(source.slice(1)).map((token) => ({
-                ...token,
-                offset: 1 + token.offset
-            }))
-        ]);
-        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
-    }
+	for (const source of [
+		'#',
+		'##',
+		'# #',
+		'#1#',
+		'#1/2#',
+		'#/2/2026#',
+		'#1//2026#',
+		'#1/2/#',
+		'#1/2/2026',
+		'#1/2-2026#',
+		'#1-2/2026#',
+		'#1 /2/2026#',
+		'#1/ 2/2026#',
+		'#1/2/ 2026#',
+		'#1_0/2/2026#',
+		'#+1/2/2026#',
+		'#１/2/2026#',
+		'#1.2.2026#',
+		'#January 2, 2026#',
+		'#1/2/2026text#'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: 1 + token.offset }))]);
+		assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+	}
 });
 
 test('date candidates never cross physical or Unicode line breaks', () => {
-    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-        const source = '#1/2/' + newline + '2026#';
-        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
-        assert.equal(
-            tokenize(source)
-                .map((token) => token.text)
-                .join(''),
-            source
-        );
-    }
-    assert.deepEqual(tokenize('#\r\n#1/2/2026#'), [
-        { kind: 'other', text: '#', offset: 0 },
-        { kind: 'newline', text: '\r\n', offset: 1 },
-        { kind: 'date', text: '#1/2/2026#', offset: 3 }
-    ]);
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		const source = '#1/2/' + newline + '2026#';
+		assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+		assert.equal(
+			tokenize(source)
+				.map((token) => token.text)
+				.join(''),
+			source
+		);
+	}
+	assert.deepEqual(tokenize('#\r\n#1/2/2026#'), [
+		{ kind: 'other', text: '#', offset: 0 },
+		{ kind: 'newline', text: '\r\n', offset: 1 },
+		{ kind: 'date', text: '#1/2/2026#', offset: 3 }
+	]);
 });
 
 test('date tokens retain UTF-16 offsets and consecutive literal boundaries', () => {
-    assert.deepEqual(tokenize('"😀" #1/2/2026##3-4-2027#'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'date', text: '#1/2/2026#', offset: 5 },
-        { kind: 'date', text: '#3-4-2027#', offset: 15 }
-    ]);
+	assert.deepEqual(tokenize('"😀" #1/2/2026##3-4-2027#'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'date', text: '#1/2/2026#', offset: 5 },
+		{ kind: 'date', text: '#3-4-2027#', offset: 15 }
+	]);
 });
 
 test('date-like contents in strings and comments stay opaque', () => {
-    for (const [source, kind] of [
-        ['"#1/2/2026#"', 'string'],
-        ["'#1/2/2026#", 'comment'],
-        ['REM #1/2/2026#', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['"#1/2/2026#"', 'string'],
+		["'#1/2/2026#", 'comment'],
+		['REM #1/2/2026#', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('date recognition preserves directive markers and numeric hash suffixes', () => {
-    assert.deepEqual(tokenize('#If DEBUG Then'), [
-        { kind: 'other', text: '#', offset: 0 },
-        { kind: 'word', text: 'If', offset: 1 },
-        { kind: 'whitespace', text: ' ', offset: 3 },
-        { kind: 'word', text: 'DEBUG', offset: 4 },
-        { kind: 'whitespace', text: ' ', offset: 9 },
-        { kind: 'word', text: 'Then', offset: 10 }
-    ]);
-    assert.deepEqual(tokenize('42# + #1/2/2026#'), [
-        { kind: 'number', text: '42#', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 3 },
-        { kind: 'other', text: '+', offset: 4 },
-        { kind: 'whitespace', text: ' ', offset: 5 },
-        { kind: 'date', text: '#1/2/2026#', offset: 6 }
-    ]);
+	assert.deepEqual(tokenize('#If DEBUG Then'), [
+		{ kind: 'other', text: '#', offset: 0 },
+		{ kind: 'word', text: 'If', offset: 1 },
+		{ kind: 'whitespace', text: ' ', offset: 3 },
+		{ kind: 'word', text: 'DEBUG', offset: 4 },
+		{ kind: 'whitespace', text: ' ', offset: 9 },
+		{ kind: 'word', text: 'Then', offset: 10 }
+	]);
+	assert.deepEqual(tokenize('42# + #1/2/2026#'), [
+		{ kind: 'number', text: '42#', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 3 },
+		{ kind: 'other', text: '+', offset: 4 },
+		{ kind: 'whitespace', text: ' ', offset: 5 },
+		{ kind: 'date', text: '#1/2/2026#', offset: 6 }
+	]);
 });
 
 test('time-only literals retain digits, padding, seconds and AM/PM casing', () => {
-    for (const source of [
-        '#0:0#',
-        '#23:59:59#',
-        '# 01:02:03 #',
-        '#\t001:002\t #',
-        '#12:30AM#',
-        '#12:30 pm#',
-        '#12:30:45 aM#',
-        '#1AM#',
-        '# 01\tpM #',
-        '#99:99:99PM#',
-        '#12345678901234567890:00000000000000000001#'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'date', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of [
+		'#0:0#',
+		'#23:59:59#',
+		'# 01:02:03 #',
+		'#\t001:002\t #',
+		'#12:30AM#',
+		'#12:30 pm#',
+		'#12:30:45 aM#',
+		'#1AM#',
+		'# 01\tpM #',
+		'#99:99:99PM#',
+		'#12345678901234567890:00000000000000000001#'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'date', text: source, offset: 0 }]);
+	}
 });
 
 test('incomplete and unsupported time shapes retain fallback components', () => {
-    for (const source of [
-        '#12#',
-        '#12:#',
-        '#:30#',
-        '#12::30#',
-        '#12:30:#',
-        '#12:30:45:01#',
-        '#12:30',
-        '#12:30AM',
-        '#1A#',
-        '#1A M#',
-        '#1PMtext#',
-        '#12:30 AMPM#',
-        '#12 :30#',
-        '#12: 30#',
-        '#12:30: 45#',
-        '#1_2:30#',
-        '#１２:30#',
-        '#12:30.5#',
-        '#12:30Z#',
-        '#+12:30#'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'other', text: '#', offset: 0 },
-            ...tokenize(source.slice(1)).map((token) => ({
-                ...token,
-                offset: 1 + token.offset
-            }))
-        ]);
-        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
-    }
+	for (const source of [
+		'#12#',
+		'#12:#',
+		'#:30#',
+		'#12::30#',
+		'#12:30:#',
+		'#12:30:45:01#',
+		'#12:30',
+		'#12:30AM',
+		'#1A#',
+		'#1A M#',
+		'#1PMtext#',
+		'#12:30 AMPM#',
+		'#12 :30#',
+		'#12: 30#',
+		'#12:30: 45#',
+		'#1_2:30#',
+		'#１２:30#',
+		'#12:30.5#',
+		'#12:30Z#',
+		'#+12:30#'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: 1 + token.offset }))]);
+		assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+	}
 });
 
 test('time-only hashes delimit adjacent punctuation and words', () => {
-    for (const tail of [
-        ' ',
-        '\t',
-        '(',
-        ')',
-        ',',
-        '.',
-        '+',
-        '&',
-        'name',
-        'é',
-        "'x",
-        '"x"'
-    ]) {
-        const literal = '#1:02PM#';
-        assert.deepEqual(tokenize(literal + tail), [
-            { kind: 'date', text: literal, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: literal.length + token.offset
-            }))
-        ]);
-    }
+	for (const tail of [' ', '\t', '(', ')', ',', '.', '+', '&', 'name', 'é', "'x", '"x"']) {
+		const literal = '#1:02PM#';
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'date', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: literal.length + token.offset }))]);
+	}
 });
 
 test('time candidates recover at newlines and never absorb line breaks', () => {
-    for (const newline of ['\r\n', '\r', '\n']) {
-        assert.deepEqual(tokenize('#12:' + newline + '#1AM#'), [
-            { kind: 'other', text: '#', offset: 0 },
-            { kind: 'number', text: '12', offset: 1 },
-            { kind: 'other', text: ':', offset: 3 },
-            { kind: 'newline', text: newline, offset: 4 },
-            { kind: 'date', text: '#1AM#', offset: 4 + newline.length }
-        ]);
-    }
-    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-        for (const source of [
-            '#12:' + newline + '30#',
-            '#12:30' + newline + 'PM#',
-            '#1PM' + newline + '#'
-        ]) {
-            assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
-            assert.equal(
-                tokenize(source)
-                    .map((token) => token.text)
-                    .join(''),
-                source
-            );
-        }
-    }
+	for (const newline of ['\r\n', '\r', '\n']) {
+		assert.deepEqual(tokenize('#12:' + newline + '#1AM#'), [
+			{ kind: 'other', text: '#', offset: 0 },
+			{ kind: 'number', text: '12', offset: 1 },
+			{ kind: 'other', text: ':', offset: 3 },
+			{ kind: 'newline', text: newline, offset: 4 },
+			{ kind: 'date', text: '#1AM#', offset: 4 + newline.length }
+		]);
+	}
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const source of ['#12:' + newline + '30#', '#12:30' + newline + 'PM#', '#1PM' + newline + '#']) {
+			assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+			assert.equal(
+				tokenize(source)
+					.map((token) => token.text)
+					.join(''),
+				source
+			);
+		}
+	}
 });
 
 test('time-only tokens preserve UTF-16 offsets and neighboring date literals', () => {
-    assert.deepEqual(tokenize('"😀" #1AM##1/2/2026# 42#'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'date', text: '#1AM#', offset: 5 },
-        { kind: 'date', text: '#1/2/2026#', offset: 10 },
-        { kind: 'whitespace', text: ' ', offset: 20 },
-        { kind: 'number', text: '42#', offset: 21 }
-    ]);
+	assert.deepEqual(tokenize('"😀" #1AM##1/2/2026# 42#'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'date', text: '#1AM#', offset: 5 },
+		{ kind: 'date', text: '#1/2/2026#', offset: 10 },
+		{ kind: 'whitespace', text: ' ', offset: 20 },
+		{ kind: 'number', text: '42#', offset: 21 }
+	]);
 });
 
 test('time-like contents in strings, comments and directives stay separate', () => {
-    for (const [source, kind] of [
-        ['"#12:30#"', 'string'],
-        ["'#1PM#", 'comment'],
-        ['REM #12:30AM#', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
-    assert.deepEqual(tokenize('#Region "12:30"'), [
-        { kind: 'directive', text: '#Region', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 7 },
-        { kind: 'string', text: '"12:30"', offset: 8 }
-    ]);
+	for (const [source, kind] of [
+		['"#12:30#"', 'string'],
+		["'#1PM#", 'comment'],
+		['REM #12:30AM#', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('#Region "12:30"'), [
+		{ kind: 'directive', text: '#Region', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 7 },
+		{ kind: 'string', text: '"12:30"', offset: 8 }
+	]);
 });
 
 test('region directive headers retain casing and internal whitespace', () => {
-    for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
-        for (const keyword of ['Region', 'region', 'ReGiOn']) {
-            for (const header of [
-                '#' + afterHash + keyword,
-                '#' + afterHash + 'eNd\t\u3000' + keyword
-            ]) {
-                for (const tail of [
-                    '',
-                    ' ',
-                    '\n',
-                    '\u2028',
-                    '"title"',
-                    '\u2019comment'
-                ]) {
-                    assert.deepEqual(tokenize(header + tail), [
-                        { kind: 'directive', text: header, offset: 0 },
-                        ...tokenize(tail).map((token) => ({
-                            ...token,
-                            offset: header.length + token.offset
-                        }))
-                    ]);
-                }
-            }
-        }
-    }
+	for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+		for (const keyword of ['Region', 'region', 'ReGiOn']) {
+			for (const header of ['#' + afterHash + keyword, '#' + afterHash + 'eNd\t\u3000' + keyword]) {
+				for (const tail of ['', ' ', '\n', '\u2028', '"title"', '\u2019comment']) {
+					assert.deepEqual(tokenize(header + tail), [{ kind: 'directive', text: header, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: header.length + token.offset }))]);
+				}
+			}
+		}
+	}
 });
 
 test('region header indentation and separators accept every Zs space and tab', () => {
-    for (const space of [
-        ' ',
-        '\t',
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000'
-    ]) {
-        const header = '#' + space + 'End' + space + 'Region';
-        assert.deepEqual(tokenize(space + header), [
-            { kind: 'whitespace', text: space, offset: 0 },
-            { kind: 'directive', text: header, offset: space.length }
-        ]);
-    }
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		const header = '#' + space + 'End' + space + 'Region';
+		assert.deepEqual(tokenize(space + header), [
+			{ kind: 'whitespace', text: space, offset: 0 },
+			{ kind: 'directive', text: header, offset: space.length }
+		]);
+	}
 });
 
 test('region directives preserve UTF-16 offsets, titles, comments and physical newlines', () => {
-    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-        assert.deepEqual(
-            tokenize('#Region "😀"' + newline + '\t#End Region\u2019x'),
-            [
-                { kind: 'directive', text: '#Region', offset: 0 },
-                { kind: 'whitespace', text: ' ', offset: 7 },
-                { kind: 'string', text: '"😀"', offset: 8 },
-                { kind: 'newline', text: newline, offset: 12 },
-                { kind: 'whitespace', text: '\t', offset: 12 + newline.length },
-                {
-                    kind: 'directive',
-                    text: '#End Region',
-                    offset: 13 + newline.length
-                },
-                {
-                    kind: 'comment',
-                    text: '\u2019x',
-                    offset: 24 + newline.length
-                }
-            ]
-        );
-    }
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('#Region "😀"' + newline + '\t#End Region\u2019x'), [
+			{ kind: 'directive', text: '#Region', offset: 0 },
+			{ kind: 'whitespace', text: ' ', offset: 7 },
+			{ kind: 'string', text: '"😀"', offset: 8 },
+			{ kind: 'newline', text: newline, offset: 12 },
+			{ kind: 'whitespace', text: '\t', offset: 12 + newline.length },
+			{ kind: 'directive', text: '#End Region', offset: 13 + newline.length },
+			{ kind: 'comment', text: '\u2019x', offset: 24 + newline.length }
+		]);
+	}
 });
 
 test('unsupported region header shapes retain hash and component tokens', () => {
-    for (const source of [
-        '#Reg',
-        '#Regions',
-        '#Regioné',
-        '#Region\u0301',
-        '#Region\u200C',
-        '#Region１',
-        '#Region_',
-        '#Region?',
-        '#Region:',
-        '#Region#',
-        '#EndRegion',
-        '#End Reg',
-        '#End Regions',
-        '#End\uFEFFRegion',
-        '#\u200BRegion',
-        '#\u0085Region',
-        '#End\vRegion',
-        '#End\fRegion',
-        '#If DEBUG Then',
-        '#End If',
-        '#ExternalSource("x", 1)'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'other', text: '#', offset: 0 },
-            ...tokenize(source.slice(1)).map((token) => ({
-                ...token,
-                offset: token.offset + 1
-            }))
-        ]);
-    }
+	for (const source of [
+		'#Reg',
+		'#Regions',
+		'#Regioné',
+		'#Region\u0301',
+		'#Region\u200C',
+		'#Region１',
+		'#Region_',
+		'#Region?',
+		'#Region:',
+		'#Region#',
+		'#EndRegion',
+		'#End Reg',
+		'#End Regions',
+		'#End\uFEFFRegion',
+		'#\u200BRegion',
+		'#\u0085Region',
+		'#End\vRegion',
+		'#End\fRegion',
+		'#If DEBUG Then',
+		'#End If',
+		'#ExternalSource("x", 1)'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
 });
 
 test('region headers require physical line starts and remain opaque in strings and comments', () => {
-    for (const prefix of [
-        'x ',
-        ': ',
-        '. ',
-        '!\t',
-        '[名] ',
-        '\uFEFF',
-        '\u200B',
-        '\v'
-    ]) {
-        for (const header of ['#Region', '#End Region']) {
-            const source = prefix + header + ' "title"';
-            assert.ok(
-                tokenize(source).every((token) => token.kind !== 'directive'),
-                source
-            );
-        }
-    }
-    for (const [source, kind] of [
-        ['"#Region"', 'string'],
-        ['\u201C#End Region\u201D', 'string'],
-        ['\'#Region "title"', 'comment'],
-        ['\u2018#End Region', 'comment'],
-        ['REM #Region "title"', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+		for (const header of ['#Region', '#End Region']) {
+			const source = prefix + header + ' "title"';
+			assert.ok(
+				tokenize(source).every((token) => token.kind !== 'directive'),
+				source
+			);
+		}
+	}
+	for (const [source, kind] of [
+		['"#Region"', 'string'],
+		['\u201C#End Region\u201D', 'string'],
+		['\'#Region "title"', 'comment'],
+		['\u2018#End Region', 'comment'],
+		['REM #Region "title"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('region header recognition leaves incomplete titles and date and hash suffix rules intact', () => {
-    assert.deepEqual(tokenize('#Region "open\n#End\nRegion'), [
-        { kind: 'directive', text: '#Region', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 7 },
-        { kind: 'string', text: '"open', offset: 8 },
-        { kind: 'newline', text: '\n', offset: 13 },
-        { kind: 'other', text: '#', offset: 14 },
-        { kind: 'word', text: 'End', offset: 15 },
-        { kind: 'newline', text: '\n', offset: 18 },
-        { kind: 'word', text: 'Region', offset: 19 }
-    ]);
-    assert.deepEqual(tokenize('#1/2/2026#\n42#\n#12:30#'), [
-        { kind: 'date', text: '#1/2/2026#', offset: 0 },
-        { kind: 'newline', text: '\n', offset: 10 },
-        { kind: 'number', text: '42#', offset: 11 },
-        { kind: 'newline', text: '\n', offset: 14 },
-        { kind: 'date', text: '#12:30#', offset: 15 }
-    ]);
+	assert.deepEqual(tokenize('#Region "open\n#End\nRegion'), [
+		{ kind: 'directive', text: '#Region', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 7 },
+		{ kind: 'string', text: '"open', offset: 8 },
+		{ kind: 'newline', text: '\n', offset: 13 },
+		{ kind: 'other', text: '#', offset: 14 },
+		{ kind: 'word', text: 'End', offset: 15 },
+		{ kind: 'newline', text: '\n', offset: 18 },
+		{ kind: 'word', text: 'Region', offset: 19 }
+	]);
+	assert.deepEqual(tokenize('#1/2/2026#\n42#\n#12:30#'), [
+		{ kind: 'date', text: '#1/2/2026#', offset: 0 },
+		{ kind: 'newline', text: '\n', offset: 10 },
+		{ kind: 'number', text: '42#', offset: 11 },
+		{ kind: 'newline', text: '\n', offset: 14 },
+		{ kind: 'date', text: '#12:30#', offset: 15 }
+	]);
 });
 
 test('conditional constant headers retain casing and supported boundaries', () => {
-    for (const keyword of ['Const', 'const', 'CoNsT']) {
-        for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
-            const header = '#' + afterHash + keyword;
-            for (const tail of [
-                '',
-                ' ',
-                '\t',
-                '\r\n',
-                '\r',
-                '\n',
-                '\u2028',
-                '\u2029',
-                "'comment",
-                '\u2018comment',
-                '\u2019comment',
-                '"text"',
-                '\u201Ctext\u201D',
-                ' café = 1'
-            ]) {
-                assert.deepEqual(tokenize(header + tail), [
-                    { kind: 'directive', text: header, offset: 0 },
-                    ...tokenize(tail).map((token) => ({
-                        ...token,
-                        offset: token.offset + header.length
-                    }))
-                ]);
-            }
-        }
-    }
+	for (const keyword of ['Const', 'const', 'CoNsT']) {
+		for (const afterHash of ['', ' ', '\t', '\u00A0\u2003']) {
+			const header = '#' + afterHash + keyword;
+			for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '\u2028', '\u2029', "'comment", '\u2018comment', '\u2019comment', '"text"', '\u201Ctext\u201D', ' café = 1']) {
+				assert.deepEqual(tokenize(header + tail), [{ kind: 'directive', text: header, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + header.length }))]);
+			}
+		}
+	}
 });
 
 test('conditional constant headers accept Zs and tabs before and after the hash', () => {
-    for (const space of [
-        ' ',
-        '\t',
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000'
-    ]) {
-        assert.deepEqual(tokenize(space + '#' + space + 'Const'), [
-            { kind: 'whitespace', text: space, offset: 0 },
-            { kind: 'directive', text: '#' + space + 'Const', offset: 1 }
-        ]);
-    }
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		assert.deepEqual(tokenize(space + '#' + space + 'Const'), [
+			{ kind: 'whitespace', text: space, offset: 0 },
+			{ kind: 'directive', text: '#' + space + 'Const', offset: 1 }
+		]);
+	}
 });
 
 test('conditional constant headers preserve assignment components and UTF-16 offsets', () => {
-    assert.deepEqual(
-        tokenize('#Const café = "😀"\r\n\t#Const [名] = &HFFUL\u2019x'),
-        [
-            { kind: 'directive', text: '#Const', offset: 0 },
-            { kind: 'whitespace', text: ' ', offset: 6 },
-            { kind: 'word', text: 'café', offset: 7 },
-            { kind: 'whitespace', text: ' ', offset: 11 },
-            { kind: 'other', text: '=', offset: 12 },
-            { kind: 'whitespace', text: ' ', offset: 13 },
-            { kind: 'string', text: '"😀"', offset: 14 },
-            { kind: 'newline', text: '\r\n', offset: 18 },
-            { kind: 'whitespace', text: '\t', offset: 20 },
-            { kind: 'directive', text: '#Const', offset: 21 },
-            { kind: 'whitespace', text: ' ', offset: 27 },
-            { kind: 'bracketedIdentifier', text: '[名]', offset: 28 },
-            { kind: 'whitespace', text: ' ', offset: 31 },
-            { kind: 'other', text: '=', offset: 32 },
-            { kind: 'whitespace', text: ' ', offset: 33 },
-            { kind: 'number', text: '&HFFUL', offset: 34 },
-            { kind: 'comment', text: '\u2019x', offset: 40 }
-        ]
-    );
+	assert.deepEqual(tokenize('#Const café = "😀"\r\n\t#Const [名] = &HFFUL\u2019x'), [
+		{ kind: 'directive', text: '#Const', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 6 },
+		{ kind: 'word', text: 'café', offset: 7 },
+		{ kind: 'whitespace', text: ' ', offset: 11 },
+		{ kind: 'other', text: '=', offset: 12 },
+		{ kind: 'whitespace', text: ' ', offset: 13 },
+		{ kind: 'string', text: '"😀"', offset: 14 },
+		{ kind: 'newline', text: '\r\n', offset: 18 },
+		{ kind: 'whitespace', text: '\t', offset: 20 },
+		{ kind: 'directive', text: '#Const', offset: 21 },
+		{ kind: 'whitespace', text: ' ', offset: 27 },
+		{ kind: 'bracketedIdentifier', text: '[名]', offset: 28 },
+		{ kind: 'whitespace', text: ' ', offset: 31 },
+		{ kind: 'other', text: '=', offset: 32 },
+		{ kind: 'whitespace', text: ' ', offset: 33 },
+		{ kind: 'number', text: '&HFFUL', offset: 34 },
+		{ kind: 'comment', text: '\u2019x', offset: 40 }
+	]);
 });
 
 test('conditional constant header prefixes and unsupported directives retain fallback', () => {
-    for (const source of [
-        '#Con',
-        '#Constant',
-        '#Consté',
-        '#Const\u0301',
-        '#Const\u200C',
-        '#Const１',
-        '#Const_',
-        '#Const=',
-        '#Const[名]',
-        '#Const?',
-        '#Const#',
-        '#\uFEFFConst',
-        '#\u200BConst',
-        '#\u0085Const',
-        '#\vConst',
-        '#\fConst',
-        '#End Const x = 1',
-        '#If DEBUG Then',
-        '#End If',
-        '#ExternalSource("x", 1)'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'other', text: '#', offset: 0 },
-            ...tokenize(source.slice(1)).map((token) => ({
-                ...token,
-                offset: token.offset + 1
-            }))
-        ]);
-    }
+	for (const source of [
+		'#Con',
+		'#Constant',
+		'#Consté',
+		'#Const\u0301',
+		'#Const\u200C',
+		'#Const１',
+		'#Const_',
+		'#Const=',
+		'#Const[名]',
+		'#Const?',
+		'#Const#',
+		'#\uFEFFConst',
+		'#\u200BConst',
+		'#\u0085Const',
+		'#\vConst',
+		'#\fConst',
+		'#End Const x = 1',
+		'#If DEBUG Then',
+		'#End If',
+		'#ExternalSource("x", 1)'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
 });
 
 test('conditional constant headers require physical line starts and stay opaque in comments', () => {
-    for (const prefix of [
-        'x ',
-        ': ',
-        '. ',
-        '!\t',
-        '[名] ',
-        '\uFEFF',
-        '\u200B',
-        '\v'
-    ]) {
-        const source = prefix + '#Const x = 1';
-        assert.ok(
-            tokenize(source).every((token) => token.kind !== 'directive'),
-            source
-        );
-    }
-    for (const [source, kind] of [
-        ['"#Const x = 1"', 'string'],
-        ['\u201C#Const\u201D', 'string'],
-        ["'#Const x = 1", 'comment'],
-        ['\u2018#Const x = 1', 'comment'],
-        ['REM #Const x = 1', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const prefix of ['x ', ': ', '. ', '!\t', '[名] ', '\uFEFF', '\u200B', '\v']) {
+		const source = prefix + '#Const x = 1';
+		assert.ok(
+			tokenize(source).every((token) => token.kind !== 'directive'),
+			source
+		);
+	}
+	for (const [source, kind] of [
+		['"#Const x = 1"', 'string'],
+		['\u201C#Const\u201D', 'string'],
+		["'#Const x = 1", 'comment'],
+		['\u2018#Const x = 1', 'comment'],
+		['REM #Const x = 1', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('conditional constant recognition preserves incomplete tails and newline recovery', () => {
-    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-        for (const tail of [' x =', ' x = "open', " x = _ 'comment"]) {
-            const firstLine = '#Const' + tail;
-            assert.deepEqual(tokenize(firstLine + newline + '#Const'), [
-                { kind: 'directive', text: '#Const', offset: 0 },
-                ...tokenize(tail + newline).map((token) => ({
-                    ...token,
-                    offset: token.offset + 6
-                })),
-                {
-                    kind: 'directive',
-                    text: '#Const',
-                    offset: firstLine.length + newline.length
-                }
-            ]);
-        }
-    }
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const tail of [' x =', ' x = "open', " x = _ 'comment"]) {
+			const firstLine = '#Const' + tail;
+			assert.deepEqual(tokenize(firstLine + newline + '#Const'), [
+				{ kind: 'directive', text: '#Const', offset: 0 },
+				...tokenize(tail + newline).map((token) => ({ ...token, offset: token.offset + 6 })),
+				{ kind: 'directive', text: '#Const', offset: firstLine.length + newline.length }
+			]);
+		}
+	}
 });
 
 test('combined literals retain date/time spelling and separator whitespace', () => {
-    for (const date of ['1/2/2026', '001-002-0001', '99/00/00']) {
-        for (const time of [
-            '0:0',
-            '23:59:59',
-            '01:02:03 pM',
-            '1AM',
-            '01\tam'
-        ]) {
-            for (const separator of [' ', '\t', ' \t  ']) {
-                const source = `# ${date}${separator}${time}\t#`;
-                assert.deepEqual(tokenize(source), [
-                    { kind: 'date', text: source, offset: 0 }
-                ]);
-            }
-        }
-    }
+	for (const date of ['1/2/2026', '001-002-0001', '99/00/00']) {
+		for (const time of ['0:0', '23:59:59', '01:02:03 pM', '1AM', '01\tam']) {
+			for (const separator of [' ', '\t', ' \t  ']) {
+				const source = `# ${date}${separator}${time}\t#`;
+				assert.deepEqual(tokenize(source), [{ kind: 'date', text: source, offset: 0 }]);
+			}
+		}
+	}
 });
 
 test('combined literals require complete supported date and time components', () => {
-    for (const source of [
-        '#1/2/2026T12:30#',
-        '#1/2/2026 12#',
-        '#1/2/2026 12:#',
-        '#1/2/2026 12:30:#',
-        '#1/2/2026 12:30:45:01#',
-        '#1/2/2026 12:30',
-        '#1/2/2026 1AM',
-        '#1/2/2026 1AMtext#',
-        '#1/2/2026 1A M#',
-        '#1/2/2026 12:30.5#',
-        '#1/2/2026 12:30Z#',
-        '#1/2-2026 12:30#',
-        '#1/2/ 2026 12:30#',
-        '#1_0/2/2026 12:30#',
-        '#1/2/2026 １２:30#',
-        '#1/2/2026 12 :30#',
-        '#1/2/2026 12: 30#',
-        '#1/2/2026 12:30 1/2/2026#',
-        '#12:30 1/2/2026#'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'other', text: '#', offset: 0 },
-            ...tokenize(source.slice(1)).map((token) => ({
-                ...token,
-                offset: 1 + token.offset
-            }))
-        ]);
-        assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
-    }
+	for (const source of [
+		'#1/2/2026T12:30#',
+		'#1/2/2026 12#',
+		'#1/2/2026 12:#',
+		'#1/2/2026 12:30:#',
+		'#1/2/2026 12:30:45:01#',
+		'#1/2/2026 12:30',
+		'#1/2/2026 1AM',
+		'#1/2/2026 1AMtext#',
+		'#1/2/2026 1A M#',
+		'#1/2/2026 12:30.5#',
+		'#1/2/2026 12:30Z#',
+		'#1/2-2026 12:30#',
+		'#1/2/ 2026 12:30#',
+		'#1_0/2/2026 12:30#',
+		'#1/2/2026 １２:30#',
+		'#1/2/2026 12 :30#',
+		'#1/2/2026 12: 30#',
+		'#1/2/2026 12:30 1/2/2026#',
+		'#12:30 1/2/2026#'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: 1 + token.offset }))]);
+		assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+	}
 });
 
 test('combined candidates never absorb physical or Unicode line breaks', () => {
-    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-        for (const source of [
-            '#1/2/2026' + newline + '12:30#',
-            '#1/2/2026 12:' + newline + '30#',
-            '#1/2/2026 12:30' + newline + 'PM#',
-            '#1/2/2026 1PM' + newline + '#'
-        ]) {
-            assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
-            assert.equal(
-                tokenize(source)
-                    .map((token) => token.text)
-                    .join(''),
-                source
-            );
-        }
-    }
-    assert.deepEqual(tokenize('#\r\n#1/2/2026 1AM#'), [
-        { kind: 'other', text: '#', offset: 0 },
-        { kind: 'newline', text: '\r\n', offset: 1 },
-        { kind: 'date', text: '#1/2/2026 1AM#', offset: 3 }
-    ]);
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const source of ['#1/2/2026' + newline + '12:30#', '#1/2/2026 12:' + newline + '30#', '#1/2/2026 12:30' + newline + 'PM#', '#1/2/2026 1PM' + newline + '#']) {
+			assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+			assert.equal(
+				tokenize(source)
+					.map((token) => token.text)
+					.join(''),
+				source
+			);
+		}
+	}
+	assert.deepEqual(tokenize('#\r\n#1/2/2026 1AM#'), [
+		{ kind: 'other', text: '#', offset: 0 },
+		{ kind: 'newline', text: '\r\n', offset: 1 },
+		{ kind: 'date', text: '#1/2/2026 1AM#', offset: 3 }
+	]);
 });
 
 test('combined literals preserve UTF-16 offsets and neighboring token boundaries', () => {
-    assert.deepEqual(tokenize('"😀" #1/2/2026 1AM##2PM# 42#'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'date', text: '#1/2/2026 1AM#', offset: 5 },
-        { kind: 'date', text: '#2PM#', offset: 19 },
-        { kind: 'whitespace', text: ' ', offset: 24 },
-        { kind: 'number', text: '42#', offset: 25 }
-    ]);
+	assert.deepEqual(tokenize('"😀" #1/2/2026 1AM##2PM# 42#'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'date', text: '#1/2/2026 1AM#', offset: 5 },
+		{ kind: 'date', text: '#2PM#', offset: 19 },
+		{ kind: 'whitespace', text: ' ', offset: 24 },
+		{ kind: 'number', text: '42#', offset: 25 }
+	]);
 });
 
 test('combined closing hashes delimit punctuation and identifiers', () => {
-    for (const tail of [
-        ' ',
-        '\t',
-        '.',
-        '(',
-        ')',
-        ',',
-        ':',
-        '+',
-        '&',
-        'name',
-        'é',
-        "'x"
-    ]) {
-        const literal = '#1/2/2026 12:30#';
-        assert.deepEqual(tokenize(literal + tail), [
-            { kind: 'date', text: literal, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: literal.length + token.offset
-            }))
-        ]);
-    }
+	for (const tail of [' ', '\t', '.', '(', ')', ',', ':', '+', '&', 'name', 'é', "'x"]) {
+		const literal = '#1/2/2026 12:30#';
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'date', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: literal.length + token.offset }))]);
+	}
 });
 
 test('combined date/time contents remain opaque in strings and comments', () => {
-    for (const [source, kind] of [
-        ['"#1/2/2026 12:30#"', 'string'],
-        ["'#1/2/2026 12:30#", 'comment'],
-        ['REM #1/2/2026 1AM#', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['"#1/2/2026 12:30#"', 'string'],
+		["'#1/2/2026 12:30#", 'comment'],
+		['REM #1/2/2026 1AM#', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode letter and letter-number starts form word tokens', () => {
-    for (const source of [
-        'café',
-        '日本語',
-        'Δείγμα',
-        'имя',
-        'ǅname',
-        'ʰname',
-        'Ⅻname',
-        '\u{10400}name',
-        '\u{20000}名'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'word', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['café', '日本語', 'Δείγμα', 'имя', 'ǅname', 'ʰname', 'Ⅻname', '\u{10400}name', '\u{20000}名']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'word', text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode word continuations preserve digits, marks, connectors and formatting', () => {
-    for (const source of [
-        'a２٣',
-        'a\u{1D7CE}',
-        'e\u0301',
-        'क\u093E',
-        'a\u200Cb',
-        'a\uFEFFb',
-        'a\u{E0001}b',
-        'a‿b',
-        '‿name',
-        '_日本語',
-        '_\u0301',
-        '_',
-        '‿'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'word', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['a２٣', 'a\u{1D7CE}', 'e\u0301', 'क\u093E', 'a\u200Cb', 'a\uFEFFb', 'a\u{E0001}b', 'a‿b', '‿name', '_日本語', '_\u0301', '_', '‿']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'word', text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode word grouping retains normalization and casing exactly', () => {
-    assert.deepEqual(tokenize('é e\u0301 É'), [
-        { kind: 'word', text: 'é', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 1 },
-        { kind: 'word', text: 'e\u0301', offset: 2 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'word', text: 'É', offset: 5 }
-    ]);
+	assert.deepEqual(tokenize('é e\u0301 É'), [
+		{ kind: 'word', text: 'é', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 1 },
+		{ kind: 'word', text: 'e\u0301', offset: 2 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'word', text: 'É', offset: 5 }
+	]);
 });
 
 test('Unicode word scanning preserves UTF-16 offsets and punctuation', () => {
-    assert.deepEqual(tokenize('"😀" \u{10400}２.名\r\n_café'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'word', text: '\u{10400}２', offset: 5 },
-        { kind: 'other', text: '.', offset: 8 },
-        { kind: 'word', text: '名', offset: 9 },
-        { kind: 'newline', text: '\r\n', offset: 10 },
-        { kind: 'word', text: '_café', offset: 12 }
-    ]);
+	assert.deepEqual(tokenize('"😀" \u{10400}２.名\r\n_café'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'word', text: '\u{10400}２', offset: 5 },
+		{ kind: 'other', text: '.', offset: 8 },
+		{ kind: 'word', text: '名', offset: 9 },
+		{ kind: 'newline', text: '\r\n', offset: 10 },
+		{ kind: 'word', text: '_café', offset: 12 }
+	]);
 });
 
 test('non-start Unicode categories and unsupported symbols retain fallback', () => {
-    for (const prefix of [
-        '\u0301',
-        '\u093E',
-        '\u200C',
-        '\uFEFF',
-        '２',
-        '٣',
-        '²',
-        '\u20DD',
-        '😀',
-        '\uD800',
-        '\uDC00'
-    ]) {
-        assert.deepEqual(tokenize(prefix + 'name'), [
-            ...prefix.split('').map((text, offset) => ({
-                kind: 'other',
-                text,
-                offset
-            })),
-            { kind: 'word', text: 'name', offset: prefix.length }
-        ]);
-    }
-    assert.deepEqual(tokenize('a😀b'), [
-        { kind: 'word', text: 'a', offset: 0 },
-        { kind: 'other', text: '\uD83D', offset: 1 },
-        { kind: 'other', text: '\uDE00', offset: 2 },
-        { kind: 'word', text: 'b', offset: 3 }
-    ]);
+	for (const prefix of ['\u0301', '\u093E', '\u200C', '\uFEFF', '２', '٣', '²', '\u20DD', '😀', '\uD800', '\uDC00']) {
+		assert.deepEqual(tokenize(prefix + 'name'), [...prefix.split('').map((text, offset) => ({ kind: 'other', text, offset })), { kind: 'word', text: 'name', offset: prefix.length }]);
+	}
+	assert.deepEqual(tokenize('a😀b'), [
+		{ kind: 'word', text: 'a', offset: 0 },
+		{ kind: 'other', text: '\uD83D', offset: 1 },
+		{ kind: 'other', text: '\uDE00', offset: 2 },
+		{ kind: 'word', text: 'b', offset: 3 }
+	]);
 });
 
 test('Unicode continuation text prevents REM identifiers becoming comments', () => {
-    for (const source of [
-        'REMé',
-        'REM\u0301',
-        'REM２',
-        'REM\u200C',
-        'REM\u{10400}'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'word', text: source, offset: 0 }
-        ]);
-    }
-    assert.deepEqual(tokenize('名 REM café'), [
-        { kind: 'word', text: '名', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 1 },
-        { kind: 'comment', text: 'REM café', offset: 2 }
-    ]);
+	for (const source of ['REMé', 'REM\u0301', 'REM２', 'REM\u200C', 'REM\u{10400}']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'word', text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('名 REM café'), [
+		{ kind: 'word', text: '名', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 1 },
+		{ kind: 'comment', text: 'REM café', offset: 2 }
+	]);
 });
 
 test('Unicode bracketed names include brackets with exact UTF-16 offsets', () => {
-    assert.deepEqual(tokenize('[café] [\u{10400}名]'), [
-        { kind: 'bracketedIdentifier', text: '[café]', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 6 },
-        { kind: 'bracketedIdentifier', text: '[\u{10400}名]', offset: 7 }
-    ]);
+	assert.deepEqual(tokenize('[café] [\u{10400}名]'), [
+		{ kind: 'bracketedIdentifier', text: '[café]', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 6 },
+		{ kind: 'bracketedIdentifier', text: '[\u{10400}名]', offset: 7 }
+	]);
 });
 
 test('Unicode bracketed names accept identifier character categories without normalization', () => {
-    for (const name of [
-        '日本語',
-        'Δείγμα',
-        'ǅname',
-        'ʰname',
-        'Ⅻname',
-        'É',
-        'e\u0301',
-        'क\u093E',
-        'a２٣',
-        'a\u{1D7CE}',
-        'a\u200Cb',
-        'a\u{E0001}b',
-        '\u{20000}',
-        'a‿b'
-    ]) {
-        const source = `[${name}]`;
-        assert.deepEqual(tokenize(source), [
-            { kind: 'bracketedIdentifier', text: source, offset: 0 }
-        ]);
-    }
+	for (const name of ['日本語', 'Δείγμα', 'ǅname', 'ʰname', 'Ⅻname', 'É', 'e\u0301', 'क\u093E', 'a２٣', 'a\u{1D7CE}', 'a\u200Cb', 'a\u{E0001}b', '\u{20000}', 'a‿b']) {
+		const source = `[${name}]`;
+		assert.deepEqual(tokenize(source), [{ kind: 'bracketedIdentifier', text: source, offset: 0 }]);
+	}
 });
 
 test('bracketed Unicode connectors require another identifier character', () => {
-    for (const name of [
-        '_名',
-        '‿名',
-        '‿_',
-        '‿\u0301',
-        '_\u{10400}',
-        '‿\u{1D7CE}'
-    ]) {
-        const source = `[${name}]`;
-        assert.deepEqual(tokenize(source), [
-            { kind: 'bracketedIdentifier', text: source, offset: 0 }
-        ]);
-    }
-    for (const name of ['_', '‿']) {
-        assert.deepEqual(tokenize(`[${name}]`), [
-            { kind: 'other', text: '[', offset: 0 },
-            { kind: 'word', text: name, offset: 1 },
-            { kind: 'other', text: ']', offset: 2 }
-        ]);
-    }
+	for (const name of ['_名', '‿名', '‿_', '‿\u0301', '_\u{10400}', '‿\u{1D7CE}']) {
+		const source = `[${name}]`;
+		assert.deepEqual(tokenize(source), [{ kind: 'bracketedIdentifier', text: source, offset: 0 }]);
+	}
+	for (const name of ['_', '‿']) {
+		assert.deepEqual(tokenize(`[${name}]`), [
+			{ kind: 'other', text: '[', offset: 0 },
+			{ kind: 'word', text: name, offset: 1 },
+			{ kind: 'other', text: ']', offset: 2 }
+		]);
+	}
 });
 
 test('unsupported Unicode bracketed candidates retain fallback components', () => {
-    for (const source of [
-        '[２name]',
-        '[\u0301name]',
-        '[\u200Cname]',
-        '[\uFEFFname]',
-        '[😀]',
-        '[\uD800]',
-        '[\uDC00]',
-        '[a😀b]',
-        '[a\u20DD]',
-        '[日本 語]',
-        '[名\u00A0]',
-        '[名$]',
-        '[名'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'other', text: '[', offset: 0 },
-            ...tokenize(source.slice(1)).map((token) => ({
-                ...token,
-                offset: 1 + token.offset
-            }))
-        ]);
-    }
+	for (const source of ['[２name]', '[\u0301name]', '[\u200Cname]', '[\uFEFFname]', '[😀]', '[\uD800]', '[\uDC00]', '[a😀b]', '[a\u20DD]', '[日本 語]', '[名\u00A0]', '[名$]', '[名']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '[', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: 1 + token.offset }))]);
+	}
 });
 
 test('incomplete Unicode bracketed names recover before the next line', () => {
-    for (const newline of ['\r\n', '\r', '\n']) {
-        assert.deepEqual(tokenize('[名' + newline + '[\u{10400}]'), [
-            { kind: 'other', text: '[', offset: 0 },
-            { kind: 'word', text: '名', offset: 1 },
-            { kind: 'newline', text: newline, offset: 2 },
-            {
-                kind: 'bracketedIdentifier',
-                text: '[\u{10400}]',
-                offset: 2 + newline.length
-            }
-        ]);
-    }
-    for (const newline of ['\u2028', '\u2029']) {
-        assert.ok(
-            tokenize('[名' + newline + ']').every(
-                (token) => token.kind !== 'bracketedIdentifier'
-            )
-        );
-    }
+	for (const newline of ['\r\n', '\r', '\n']) {
+		assert.deepEqual(tokenize('[名' + newline + '[\u{10400}]'), [
+			{ kind: 'other', text: '[', offset: 0 },
+			{ kind: 'word', text: '名', offset: 1 },
+			{ kind: 'newline', text: newline, offset: 2 },
+			{ kind: 'bracketedIdentifier', text: '[\u{10400}]', offset: 2 + newline.length }
+		]);
+	}
+	for (const newline of ['\u2028', '\u2029']) {
+		assert.ok(tokenize('[名' + newline + ']').every((token) => token.kind !== 'bracketedIdentifier'));
+	}
 });
 
 test('Unicode bracketed tokens retain member, suffix and extra-bracket boundaries', () => {
-    assert.deepEqual(tokenize('"😀" [名].[é]]$'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'bracketedIdentifier', text: '[名]', offset: 5 },
-        { kind: 'other', text: '.', offset: 8 },
-        { kind: 'bracketedIdentifier', text: '[é]', offset: 9 },
-        { kind: 'other', text: ']', offset: 12 },
-        { kind: 'other', text: '$', offset: 13 }
-    ]);
-    assert.deepEqual(tokenize('[名][é]'), [
-        { kind: 'bracketedIdentifier', text: '[名]', offset: 0 },
-        { kind: 'bracketedIdentifier', text: '[é]', offset: 3 }
-    ]);
+	assert.deepEqual(tokenize('"😀" [名].[é]]$'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'bracketedIdentifier', text: '[名]', offset: 5 },
+		{ kind: 'other', text: '.', offset: 8 },
+		{ kind: 'bracketedIdentifier', text: '[é]', offset: 9 },
+		{ kind: 'other', text: ']', offset: 12 },
+		{ kind: 'other', text: '$', offset: 13 }
+	]);
+	assert.deepEqual(tokenize('[名][é]'), [
+		{ kind: 'bracketedIdentifier', text: '[名]', offset: 0 },
+		{ kind: 'bracketedIdentifier', text: '[é]', offset: 3 }
+	]);
 });
 
 test('Unicode brackets stay opaque inside strings and comments', () => {
-    for (const [source, kind] of [
-        ['"[名] [é]"', 'string'],
-        ["'[名] [é]", 'comment'],
-        ['REM [名] [é]', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['"[名] [é]"', 'string'],
+		["'[名] [é]", 'comment'],
+		['REM [名] [é]', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode contents stay opaque in recognized literals and comments', () => {
-    for (const [source, kind] of [
-        ['"café e\u0301 \u{10400}"', 'string'],
-        ['"é"c', 'character'],
-        ["'café e\u0301 \u{10400}", 'comment'],
-        ['REM café e\u0301 \u{10400}', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['"café e\u0301 \u{10400}"', 'string'],
+		['"é"c', 'character'],
+		["'café e\u0301 \u{10400}", 'comment'],
+		['REM café e\u0301 \u{10400}', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode words leave numeric suffix boundaries conservative', () => {
-    assert.deepEqual(tokenize('42Fé 1.25D名'), [
-        { kind: 'number', text: '42', offset: 0 },
-        { kind: 'word', text: 'Fé', offset: 2 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'number', text: '1.25', offset: 5 },
-        { kind: 'word', text: 'D名', offset: 9 }
-    ]);
+	assert.deepEqual(tokenize('42Fé 1.25D名'), [
+		{ kind: 'number', text: '42', offset: 0 },
+		{ kind: 'word', text: 'Fé', offset: 2 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'number', text: '1.25', offset: 5 },
+		{ kind: 'word', text: 'D名', offset: 9 }
+	]);
 });
 
 test('Unicode space separators and tabs form whitespace tokens', () => {
-    for (const source of [
-        ' ',
-        '\t',
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000',
-        ' \t\u00A0\u2003\u3000\t '
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'whitespace', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \t\u00A0\u2003\u3000\t '
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'whitespace', text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode whitespace preserves UTF-16 offsets and CRLF/CR/LF boundaries', () => {
-    assert.deepEqual(tokenize('"😀"\u00A0 \t名\u2003\r\n\u3000\r\u202F\n'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: '\u00A0 \t', offset: 4 },
-        { kind: 'word', text: '名', offset: 7 },
-        { kind: 'whitespace', text: '\u2003', offset: 8 },
-        { kind: 'newline', text: '\r\n', offset: 9 },
-        { kind: 'whitespace', text: '\u3000', offset: 11 },
-        { kind: 'newline', text: '\r', offset: 12 },
-        { kind: 'whitespace', text: '\u202F', offset: 13 },
-        { kind: 'newline', text: '\n', offset: 14 }
-    ]);
+	assert.deepEqual(tokenize('"😀"\u00A0 \t名\u2003\r\n\u3000\r\u202F\n'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: '\u00A0 \t', offset: 4 },
+		{ kind: 'word', text: '名', offset: 7 },
+		{ kind: 'whitespace', text: '\u2003', offset: 8 },
+		{ kind: 'newline', text: '\r\n', offset: 9 },
+		{ kind: 'whitespace', text: '\u3000', offset: 11 },
+		{ kind: 'newline', text: '\r', offset: 12 },
+		{ kind: 'whitespace', text: '\u202F', offset: 13 },
+		{ kind: 'newline', text: '\n', offset: 14 }
+	]);
 });
 
 test('non-space Unicode characters and controls keep fallback tokens', () => {
-    for (const source of [
-        '\uFEFF',
-        '\u200B',
-        '\u180E',
-        '\u0085',
-        '\v',
-        '\f',
-        '\u0000'
-    ]) {
-        assert.deepEqual(tokenize('\u00A0' + source + '\u2003'), [
-            { kind: 'whitespace', text: '\u00A0', offset: 0 },
-            { kind: 'other', text: source, offset: 1 },
-            { kind: 'whitespace', text: '\u2003', offset: 2 }
-        ]);
-    }
+	for (const source of ['\uFEFF', '\u200B', '\u180E', '\u0085', '\v', '\f', '\u0000']) {
+		assert.deepEqual(tokenize('\u00A0' + source + '\u2003'), [
+			{ kind: 'whitespace', text: '\u00A0', offset: 0 },
+			{ kind: 'other', text: source, offset: 1 },
+			{ kind: 'whitespace', text: '\u2003', offset: 2 }
+		]);
+	}
 });
 
 test('Unicode spaces remain opaque in literals and comments', () => {
-    for (const [source, kind] of [
-        ['"\u00A0\u2003"', 'string'],
-        ['"\u00A0"c', 'character'],
-        ["'\u00A0\u2003", 'comment'],
-        ['REM \u00A0\u2003', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['"\u00A0\u2003"', 'string'],
+		['"\u00A0"c', 'character'],
+		["'\u00A0\u2003", 'comment'],
+		['REM \u00A0\u2003', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode whitespace separates REM from code and comment contents', () => {
-    for (const space of [
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000',
-        ' \u2003\t'
-    ]) {
-        for (const prefix of ['', space, 'x' + space, ':' + space]) {
-            const comment = 'ReM' + space + '"😀" [名] : _';
-            assert.deepEqual(tokenize(prefix + comment), [
-                ...tokenize(prefix),
-                { kind: 'comment', text: comment, offset: prefix.length }
-            ]);
-        }
-    }
+	for (const space of ['\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000', ' \u2003\t']) {
+		for (const prefix of ['', space, 'x' + space, ':' + space]) {
+			const comment = 'ReM' + space + '"😀" [名] : _';
+			assert.deepEqual(tokenize(prefix + comment), [...tokenize(prefix), { kind: 'comment', text: comment, offset: prefix.length }]);
+		}
+	}
 });
 
 test('Unicode REM spacing preserves UTF-16 offsets and line recovery', () => {
-    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-        assert.deepEqual(
-            tokenize('"😀"\u00A0REM\u2003x _' + newline + 'Next'),
-            [
-                { kind: 'string', text: '"😀"', offset: 0 },
-                { kind: 'whitespace', text: '\u00A0', offset: 4 },
-                { kind: 'comment', text: 'REM\u2003x _', offset: 5 },
-                { kind: 'newline', text: newline, offset: 12 },
-                { kind: 'word', text: 'Next', offset: 12 + newline.length }
-            ]
-        );
-    }
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('"😀"\u00A0REM\u2003x _' + newline + 'Next'), [
+			{ kind: 'string', text: '"😀"', offset: 0 },
+			{ kind: 'whitespace', text: '\u00A0', offset: 4 },
+			{ kind: 'comment', text: 'REM\u2003x _', offset: 5 },
+			{ kind: 'newline', text: newline, offset: 12 },
+			{ kind: 'word', text: 'Next', offset: 12 + newline.length }
+		]);
+	}
 });
 
 test('Unicode REM spacing retains member-access and identifier exclusions', () => {
-    for (const source of [
-        'obj.\u00A0 REM text',
-        'obj!\u2003REM text',
-        'obj\u00A0.\u3000REM\u2003text',
-        'REMé\u00A0text',
-        'REM\u0301\u00A0text',
-        'REM\u200C\u00A0text',
-        '[REM]\u00A0text',
-        'REM:\u00A0text',
-        '\uFEFFREM\u00A0text',
-        '\u200BREM\u00A0text',
-        'REM\u0085text',
-        'REM\vtext',
-        'REM\ftext'
-    ]) {
-        assert.ok(tokenize(source).every((token) => token.kind !== 'comment'));
-    }
+	for (const source of [
+		'obj.\u00A0 REM text',
+		'obj!\u2003REM text',
+		'obj\u00A0.\u3000REM\u2003text',
+		'REMé\u00A0text',
+		'REM\u0301\u00A0text',
+		'REM\u200C\u00A0text',
+		'[REM]\u00A0text',
+		'REM:\u00A0text',
+		'\uFEFFREM\u00A0text',
+		'\u200BREM\u00A0text',
+		'REM\u0085text',
+		'REM\vtext',
+		'REM\ftext'
+	]) {
+		assert.ok(tokenize(source).every((token) => token.kind !== 'comment'));
+	}
 });
 
 test('Unicode-separated REM text stays opaque inside strings and comments', () => {
-    for (const [source, kind] of [
-        ['"REM\u00A0text"', 'string'],
-        ["'REM\u2003text", 'comment'],
-        ['REM\u3000REM\u00A0text', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['"REM\u00A0text"', 'string'],
+		["'REM\u2003text", 'comment'],
+		['REM\u3000REM\u00A0text', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('literal suffixes attach before Unicode spaces with exact offsets', () => {
-    assert.deepEqual(tokenize('42F\u00A0"a"C\u2003'), [
-        { kind: 'number', text: '42F', offset: 0 },
-        { kind: 'whitespace', text: '\u00A0', offset: 3 },
-        { kind: 'character', text: '"a"C', offset: 4 },
-        { kind: 'whitespace', text: '\u2003', offset: 8 }
-    ]);
+	assert.deepEqual(tokenize('42F\u00A0"a"C\u2003'), [
+		{ kind: 'number', text: '42F', offset: 0 },
+		{ kind: 'whitespace', text: '\u00A0', offset: 3 },
+		{ kind: 'character', text: '"a"C', offset: 4 },
+		{ kind: 'whitespace', text: '\u2003', offset: 8 }
+	]);
 });
 
 test('Unicode suffix boundaries cover supported numeric and character spellings', () => {
-    for (const space of [
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000',
-        ' \u2003\t'
-    ]) {
-        for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
-            for (const digits of ['001_234', '&H_FF', '&B_10', '&O_07']) {
-                const literal = digits + suffix;
-                assert.deepEqual(tokenize(literal + space), [
-                    { kind: 'number', text: literal, offset: 0 },
-                    { kind: 'whitespace', text: space, offset: literal.length }
-                ]);
-            }
-        }
-        for (const suffix of ['D', 'd', 'F', 'f', 'R', 'r', '@', '!', '#']) {
-            for (const digits of ['42', '1.25', '.5', '1_0.25e-0_2']) {
-                const literal = digits + suffix;
-                assert.deepEqual(tokenize(literal + space), [
-                    { kind: 'number', text: literal, offset: 0 },
-                    { kind: 'whitespace', text: space, offset: literal.length }
-                ]);
-            }
-        }
-        for (const literal of ['"a"c', '"é"C', '""""c']) {
-            assert.deepEqual(tokenize(literal + space), [
-                { kind: 'character', text: literal, offset: 0 },
-                { kind: 'whitespace', text: space, offset: literal.length }
-            ]);
-        }
-    }
+	for (const space of ['\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000', ' \u2003\t']) {
+		for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
+			for (const digits of ['001_234', '&H_FF', '&B_10', '&O_07']) {
+				const literal = digits + suffix;
+				assert.deepEqual(tokenize(literal + space), [
+					{ kind: 'number', text: literal, offset: 0 },
+					{ kind: 'whitespace', text: space, offset: literal.length }
+				]);
+			}
+		}
+		for (const suffix of ['D', 'd', 'F', 'f', 'R', 'r', '@', '!', '#']) {
+			for (const digits of ['42', '1.25', '.5', '1_0.25e-0_2']) {
+				const literal = digits + suffix;
+				assert.deepEqual(tokenize(literal + space), [
+					{ kind: 'number', text: literal, offset: 0 },
+					{ kind: 'whitespace', text: space, offset: literal.length }
+				]);
+			}
+		}
+		for (const literal of ['"a"c', '"é"C', '""""c']) {
+			assert.deepEqual(tokenize(literal + space), [
+				{ kind: 'character', text: literal, offset: 0 },
+				{ kind: 'whitespace', text: space, offset: literal.length }
+			]);
+		}
+	}
 });
 
 test('Unicode suffix whitespace preserves signs, UTF-16 offsets and newline boundaries', () => {
-    assert.deepEqual(tokenize('"😀" -42UL\u00A0\r\n"é"c\u3000REM x'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '42UL', offset: 6 },
-        { kind: 'whitespace', text: '\u00A0', offset: 10 },
-        { kind: 'newline', text: '\r\n', offset: 11 },
-        { kind: 'character', text: '"é"c', offset: 13 },
-        { kind: 'whitespace', text: '\u3000', offset: 17 },
-        { kind: 'comment', text: 'REM x', offset: 18 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -42UL\u00A0\r\n"é"c\u3000REM x'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '42UL', offset: 6 },
+		{ kind: 'whitespace', text: '\u00A0', offset: 10 },
+		{ kind: 'newline', text: '\r\n', offset: 11 },
+		{ kind: 'character', text: '"é"c', offset: 13 },
+		{ kind: 'whitespace', text: '\u3000', offset: 17 },
+		{ kind: 'comment', text: 'REM x', offset: 18 }
+	]);
 });
 
 test('excluded controls and Unicode identifier continuations do not become suffix boundaries', () => {
-    for (const boundary of [
-        '\uFEFF',
-        '\u200B',
-        '\u0085',
-        '\v',
-        '\f',
-        'é',
-        '\u0301',
-        '２'
-    ]) {
-        for (const [prefix, tail] of [
-            ['42', 'F'],
-            ['1.25', 'D'],
-            ['"a"', 'c']
-        ] as const) {
-            const source = prefix + tail + boundary;
-            assert.deepEqual(tokenize(source), [
-                {
-                    kind: prefix.startsWith('"') ? 'string' : 'number',
-                    text: prefix,
-                    offset: 0
-                },
-                ...tokenize(tail + boundary).map((token) => ({
-                    ...token,
-                    offset: prefix.length + token.offset
-                }))
-            ]);
-        }
-    }
+	for (const boundary of ['\uFEFF', '\u200B', '\u0085', '\v', '\f', 'é', '\u0301', '２']) {
+		for (const [prefix, tail] of [
+			['42', 'F'],
+			['1.25', 'D'],
+			['"a"', 'c']
+		] as const) {
+			const source = prefix + tail + boundary;
+			assert.deepEqual(tokenize(source), [
+				{ kind: prefix.startsWith('"') ? 'string' : 'number', text: prefix, offset: 0 },
+				...tokenize(tail + boundary).map((token) => ({ ...token, offset: prefix.length + token.offset }))
+			]);
+		}
+	}
 });
 
 test('date and time literals accept Zs spaces at every whitespace position', () => {
-    for (const space of [
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000',
-        ' \u2003\t\u00A0 '
-    ]) {
-        for (const content of [
-            '01/02/2026',
-            '01-02-2026',
-            '12:30',
-            `01:02:03${space}pM`,
-            `1${space}AM`,
-            `01/02/2026${space}12:30`,
-            `01-02-2026${space}01:02:03${space}aM`,
-            `1/2/2026${space}1${space}PM`
-        ]) {
-            const source = `#${space}${content}${space}#`;
-            assert.deepEqual(tokenize(source), [
-                { kind: 'date', text: source, offset: 0 }
-            ]);
-        }
-    }
+	for (const space of [
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t\u00A0 '
+	]) {
+		for (const content of [
+			'01/02/2026',
+			'01-02-2026',
+			'12:30',
+			`01:02:03${space}pM`,
+			`1${space}AM`,
+			`01/02/2026${space}12:30`,
+			`01-02-2026${space}01:02:03${space}aM`,
+			`1/2/2026${space}1${space}PM`
+		]) {
+			const source = `#${space}${content}${space}#`;
+			assert.deepEqual(tokenize(source), [{ kind: 'date', text: source, offset: 0 }]);
+		}
+	}
 });
 
 test('Unicode date padding preserves UTF-16 offsets and adjacent tokens', () => {
-    assert.deepEqual(
-        tokenize('"😀"#\u00A01\u2003PM\u3000#名\r\n#12:30\u202F#'),
-        [
-            { kind: 'string', text: '"😀"', offset: 0 },
-            { kind: 'date', text: '#\u00A01\u2003PM\u3000#', offset: 4 },
-            { kind: 'word', text: '名', offset: 12 },
-            { kind: 'newline', text: '\r\n', offset: 13 },
-            { kind: 'date', text: '#12:30\u202F#', offset: 15 }
-        ]
-    );
+	assert.deepEqual(tokenize('"😀"#\u00A01\u2003PM\u3000#名\r\n#12:30\u202F#'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'date', text: '#\u00A01\u2003PM\u3000#', offset: 4 },
+		{ kind: 'word', text: '名', offset: 12 },
+		{ kind: 'newline', text: '\r\n', offset: 13 },
+		{ kind: 'date', text: '#12:30\u202F#', offset: 15 }
+	]);
 });
 
 test('date whitespace excludes controls, formatting characters and line terminators', () => {
-    for (const separator of [
-        '\uFEFF',
-        '\u200B',
-        '\u0085',
-        '\v',
-        '\f',
-        '\r',
-        '\n',
-        '\r\n',
-        '\u2028',
-        '\u2029'
-    ]) {
-        for (const content of [
-            `${separator}1/2/2026`,
-            `1/2/2026${separator}`,
-            `1/2/2026${separator}12:30`,
-            `12:30${separator}PM`,
-            `1${separator}AM`,
-            `12:30${separator}`
-        ]) {
-            const source = `#\u00A0${content}\u2003#`;
-            assert.deepEqual(tokenize(source), [
-                { kind: 'other', text: '#', offset: 0 },
-                ...tokenize(source.slice(1)).map((token) => ({
-                    ...token,
-                    offset: token.offset + 1
-                }))
-            ]);
-            assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
-        }
-    }
+	for (const separator of ['\uFEFF', '\u200B', '\u0085', '\v', '\f', '\r', '\n', '\r\n', '\u2028', '\u2029']) {
+		for (const content of [`${separator}1/2/2026`, `1/2/2026${separator}`, `1/2/2026${separator}12:30`, `12:30${separator}PM`, `1${separator}AM`, `12:30${separator}`]) {
+			const source = `#\u00A0${content}\u2003#`;
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '#', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+			assert.ok(tokenize(source).every((token) => token.kind !== 'date'));
+		}
+	}
 });
 
 test('Unicode date whitespace does not permit spacing around component punctuation', () => {
-    for (const content of [
-        '1\u00A0/2/2026',
-        '1/\u20032/2026',
-        '1/2\u3000/2026',
-        '1-2-\u202F2026',
-        '12\u00A0:30',
-        '12:\u200330',
-        '12:30\u3000:45',
-        '12:30:\u202F45',
-        '1\u00A0A\u2003M',
-        '1/2/2026\u00A012:\u200330'
-    ]) {
-        assert.ok(
-            tokenize(`#${content}#`).every((token) => token.kind !== 'date')
-        );
-    }
+	for (const content of [
+		'1\u00A0/2/2026',
+		'1/\u20032/2026',
+		'1/2\u3000/2026',
+		'1-2-\u202F2026',
+		'12\u00A0:30',
+		'12:\u200330',
+		'12:30\u3000:45',
+		'12:30:\u202F45',
+		'1\u00A0A\u2003M',
+		'1/2/2026\u00A012:\u200330'
+	]) {
+		assert.ok(tokenize(`#${content}#`).every((token) => token.kind !== 'date'));
+	}
 });
 
 test('Unicode date contents stay opaque in strings and comments', () => {
-    for (const [source, kind] of [
-        ['"#\u00A01/2/2026\u200312:30\u3000#"', 'string'],
-        ["'#1\u00A0PM#", 'comment'],
-        ['REM\u2003#\u300012:30\u202F#', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['"#\u00A01/2/2026\u200312:30\u3000#"', 'string'],
+		["'#1\u00A0PM#", 'comment'],
+		['REM\u2003#\u300012:30\u202F#', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('Unicode spaces inside literals do not extend bracketed names', () => {
-    assert.deepEqual(tokenize('[名\u00A0]'), [
-        { kind: 'other', text: '[', offset: 0 },
-        { kind: 'word', text: '名', offset: 1 },
-        { kind: 'whitespace', text: '\u00A0', offset: 2 },
-        { kind: 'other', text: ']', offset: 3 }
-    ]);
+	assert.deepEqual(tokenize('[名\u00A0]'), [
+		{ kind: 'other', text: '[', offset: 0 },
+		{ kind: 'word', text: '名', offset: 1 },
+		{ kind: 'whitespace', text: '\u00A0', offset: 2 },
+		{ kind: 'other', text: ']', offset: 3 }
+	]);
 });
 
 test('Unicode line terminators remain individual tokens alongside CRLF', () => {
-    assert.deepEqual(tokenize('\r\n\u2028\u2029\r\u2028\n'), [
-        { kind: 'newline', text: '\r\n', offset: 0 },
-        { kind: 'newline', text: '\u2028', offset: 2 },
-        { kind: 'newline', text: '\u2029', offset: 3 },
-        { kind: 'newline', text: '\r', offset: 4 },
-        { kind: 'newline', text: '\u2028', offset: 5 },
-        { kind: 'newline', text: '\n', offset: 6 }
-    ]);
+	assert.deepEqual(tokenize('\r\n\u2028\u2029\r\u2028\n'), [
+		{ kind: 'newline', text: '\r\n', offset: 0 },
+		{ kind: 'newline', text: '\u2028', offset: 2 },
+		{ kind: 'newline', text: '\u2029', offset: 3 },
+		{ kind: 'newline', text: '\r', offset: 4 },
+		{ kind: 'newline', text: '\u2028', offset: 5 },
+		{ kind: 'newline', text: '\n', offset: 6 }
+	]);
 });
 
 test('strings stop before Unicode line terminators and resume on the next line', () => {
-    for (const newline of ['\u2028', '\u2029']) {
-        assert.deepEqual(tokenize('"a""b' + newline + '"c"C'), [
-            { kind: 'string', text: '"a""b', offset: 0 },
-            { kind: 'newline', text: newline, offset: 5 },
-            { kind: 'character', text: '"c"C', offset: 6 }
-        ]);
-        assert.deepEqual(tokenize('"' + newline + '"c'), [
-            { kind: 'string', text: '"', offset: 0 },
-            { kind: 'newline', text: newline, offset: 1 },
-            { kind: 'string', text: '"c', offset: 2 }
-        ]);
-    }
+	for (const newline of ['\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('"a""b' + newline + '"c"C'), [
+			{ kind: 'string', text: '"a""b', offset: 0 },
+			{ kind: 'newline', text: newline, offset: 5 },
+			{ kind: 'character', text: '"c"C', offset: 6 }
+		]);
+		assert.deepEqual(tokenize('"' + newline + '"c'), [
+			{ kind: 'string', text: '"', offset: 0 },
+			{ kind: 'newline', text: newline, offset: 1 },
+			{ kind: 'string', text: '"c', offset: 2 }
+		]);
+	}
 });
 
 test('apostrophe and REM comments end at Unicode line terminators', () => {
-    for (const newline of ['\u2028', '\u2029']) {
-        for (const comment of ["'text _", 'REM text _', 'REM']) {
-            assert.deepEqual(tokenize(comment + newline + 'Next'), [
-                { kind: 'comment', text: comment, offset: 0 },
-                { kind: 'newline', text: newline, offset: comment.length },
-                { kind: 'word', text: 'Next', offset: comment.length + 1 }
-            ]);
-        }
-        assert.deepEqual(tokenize('obj.' + newline + 'REM text'), [
-            { kind: 'word', text: 'obj', offset: 0 },
-            { kind: 'other', text: '.', offset: 3 },
-            { kind: 'newline', text: newline, offset: 4 },
-            { kind: 'comment', text: 'REM text', offset: 5 }
-        ]);
-    }
+	for (const newline of ['\u2028', '\u2029']) {
+		for (const comment of ["'text _", 'REM text _', 'REM']) {
+			assert.deepEqual(tokenize(comment + newline + 'Next'), [
+				{ kind: 'comment', text: comment, offset: 0 },
+				{ kind: 'newline', text: newline, offset: comment.length },
+				{ kind: 'word', text: 'Next', offset: comment.length + 1 }
+			]);
+		}
+		assert.deepEqual(tokenize('obj.' + newline + 'REM text'), [
+			{ kind: 'word', text: 'obj', offset: 0 },
+			{ kind: 'other', text: '.', offset: 3 },
+			{ kind: 'newline', text: newline, offset: 4 },
+			{ kind: 'comment', text: 'REM text', offset: 5 }
+		]);
+	}
 });
 
 test('literal suffixes accept Unicode line terminators as boundaries', () => {
-    for (const newline of ['\u2028', '\u2029']) {
-        for (const literal of [
-            '42UL',
-            '&HFFS',
-            '&B10I',
-            '&O7&',
-            '1.25e-2F',
-            '.5@',
-            '42#',
-            '"a"c'
-        ]) {
-            assert.deepEqual(tokenize(literal + newline + 'x'), [
-                {
-                    kind: literal.startsWith('"') ? 'character' : 'number',
-                    text: literal,
-                    offset: 0
-                },
-                { kind: 'newline', text: newline, offset: literal.length },
-                { kind: 'word', text: 'x', offset: literal.length + 1 }
-            ]);
-        }
-    }
+	for (const newline of ['\u2028', '\u2029']) {
+		for (const literal of ['42UL', '&HFFS', '&B10I', '&O7&', '1.25e-2F', '.5@', '42#', '"a"c']) {
+			assert.deepEqual(tokenize(literal + newline + 'x'), [
+				{ kind: literal.startsWith('"') ? 'character' : 'number', text: literal, offset: 0 },
+				{ kind: 'newline', text: newline, offset: literal.length },
+				{ kind: 'word', text: 'x', offset: literal.length + 1 }
+			]);
+		}
+	}
 });
 
 test('Unicode newlines preserve UTF-16 offsets and separate whitespace and words', () => {
-    assert.deepEqual(tokenize('"😀"\u00A0\u2028\u2003\u{10400}\u2029名'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: '\u00A0', offset: 4 },
-        { kind: 'newline', text: '\u2028', offset: 5 },
-        { kind: 'whitespace', text: '\u2003', offset: 6 },
-        { kind: 'word', text: '\u{10400}', offset: 7 },
-        { kind: 'newline', text: '\u2029', offset: 9 },
-        { kind: 'word', text: '名', offset: 10 }
-    ]);
+	assert.deepEqual(tokenize('"😀"\u00A0\u2028\u2003\u{10400}\u2029名'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: '\u00A0', offset: 4 },
+		{ kind: 'newline', text: '\u2028', offset: 5 },
+		{ kind: 'whitespace', text: '\u2003', offset: 6 },
+		{ kind: 'word', text: '\u{10400}', offset: 7 },
+		{ kind: 'newline', text: '\u2029', offset: 9 },
+		{ kind: 'word', text: '名', offset: 10 }
+	]);
 });
 
 test('unsupported newline-like controls do not end strings or comments', () => {
-    for (const control of ['\u0085', '\v', '\f']) {
-        for (const [source, kind] of [
-            [`"a${control}b"`, 'string'],
-            [`'a${control}b`, 'comment'],
-            [`REM a${control}b`, 'comment']
-        ] as const) {
-            assert.deepEqual(tokenize(source), [
-                { kind, text: source, offset: 0 }
-            ]);
-        }
-    }
+	for (const control of ['\u0085', '\v', '\f']) {
+		for (const [source, kind] of [
+			[`"a${control}b"`, 'string'],
+			[`'a${control}b`, 'comment'],
+			[`REM a${control}b`, 'comment']
+		] as const) {
+			assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+		}
+	}
 });
 
 test('explicit continuation tokens preserve trailing whitespace and every newline', () => {
-    for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-        for (const padding of ['', ' ', '\t', ' \u2003\t\u3000']) {
-            assert.deepEqual(tokenize('x _' + padding + newline + 'Next'), [
-                { kind: 'word', text: 'x', offset: 0 },
-                { kind: 'whitespace', text: ' ', offset: 1 },
-                { kind: 'lineContinuation', text: '_' + padding, offset: 2 },
-                { kind: 'newline', text: newline, offset: 3 + padding.length },
-                {
-                    kind: 'word',
-                    text: 'Next',
-                    offset: 3 + padding.length + newline.length
-                }
-            ]);
-        }
-    }
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		for (const padding of ['', ' ', '\t', ' \u2003\t\u3000']) {
+			assert.deepEqual(tokenize('x _' + padding + newline + 'Next'), [
+				{ kind: 'word', text: 'x', offset: 0 },
+				{ kind: 'whitespace', text: ' ', offset: 1 },
+				{ kind: 'lineContinuation', text: '_' + padding, offset: 2 },
+				{ kind: 'newline', text: newline, offset: 3 + padding.length },
+				{ kind: 'word', text: 'Next', offset: 3 + padding.length + newline.length }
+			]);
+		}
+	}
 });
 
 test('explicit continuation separation accepts all Zs spaces and tabs', () => {
-    for (const space of [
-        ' ',
-        '\t',
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000'
-    ]) {
-        assert.deepEqual(tokenize(space + '_' + space + '\n'), [
-            { kind: 'whitespace', text: space, offset: 0 },
-            {
-                kind: 'lineContinuation',
-                text: '_' + space,
-                offset: space.length
-            },
-            { kind: 'newline', text: '\n', offset: 2 * space.length + 1 }
-        ]);
-    }
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		assert.deepEqual(tokenize(space + '_' + space + '\n'), [
+			{ kind: 'whitespace', text: space, offset: 0 },
+			{ kind: 'lineContinuation', text: '_' + space, offset: space.length },
+			{ kind: 'newline', text: '\n', offset: 2 * space.length + 1 }
+		]);
+	}
 });
 
 test('explicit continuation offsets retain supplementary text and repeated physical lines', () => {
-    assert.deepEqual(tokenize('"😀" _\t\r\n _\u2003\u2028名'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'lineContinuation', text: '_\t', offset: 5 },
-        { kind: 'newline', text: '\r\n', offset: 7 },
-        { kind: 'whitespace', text: ' ', offset: 9 },
-        { kind: 'lineContinuation', text: '_\u2003', offset: 10 },
-        { kind: 'newline', text: '\u2028', offset: 12 },
-        { kind: 'word', text: '名', offset: 13 }
-    ]);
+	assert.deepEqual(tokenize('"😀" _\t\r\n _\u2003\u2028名'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'lineContinuation', text: '_\t', offset: 5 },
+		{ kind: 'newline', text: '\r\n', offset: 7 },
+		{ kind: 'whitespace', text: ' ', offset: 9 },
+		{ kind: 'lineContinuation', text: '_\u2003', offset: 10 },
+		{ kind: 'newline', text: '\u2028', offset: 12 },
+		{ kind: 'word', text: '名', offset: 13 }
+	]);
 });
 
 test('incomplete or unsupported continuations retain ordinary word tokens', () => {
-    for (const source of [
-        '_\n',
-        'x_\n',
-        'x._\n',
-        ' _',
-        ' _ \t',
-        ' __\n',
-        ' _name\n',
-        ' _２\n',
-        ' _\u0301\n',
-        ' _\u200C\n',
-        ' _ +\n',
-        ' _ :\n',
-        ' _ REM comment\n',
-        '\uFEFF_\n',
-        '\u200B_\n',
-        '\v_\n',
-        '\f_\n',
-        '\u0085_\n',
-        ' _\uFEFF\n',
-        ' _\u0085\n',
-        ' _\v\n',
-        ' _\f\n',
-        ' ‿\n'
-    ]) {
-        const tokens = tokenize(source);
-        assert.ok(
-            tokens.every((token) => token.kind !== 'lineContinuation'),
-            source
-        );
-        assert.equal(tokens.map((token) => token.text).join(''), source);
-    }
-    assert.deepEqual(tokenize(' _ \t'), [
-        { kind: 'whitespace', text: ' ', offset: 0 },
-        { kind: 'word', text: '_', offset: 1 },
-        { kind: 'whitespace', text: ' \t', offset: 2 }
-    ]);
+	for (const source of [
+		'_\n',
+		'x_\n',
+		'x._\n',
+		' _',
+		' _ \t',
+		' __\n',
+		' _name\n',
+		' _２\n',
+		' _\u0301\n',
+		' _\u200C\n',
+		' _ +\n',
+		' _ :\n',
+		' _ REM comment\n',
+		'\uFEFF_\n',
+		'\u200B_\n',
+		'\v_\n',
+		'\f_\n',
+		'\u0085_\n',
+		' _\uFEFF\n',
+		' _\u0085\n',
+		' _\v\n',
+		' _\f\n',
+		' ‿\n'
+	]) {
+		const tokens = tokenize(source);
+		assert.ok(
+			tokens.every((token) => token.kind !== 'lineContinuation'),
+			source
+		);
+		assert.equal(tokens.map((token) => token.text).join(''), source);
+	}
+	assert.deepEqual(tokenize(' _ \t'), [
+		{ kind: 'whitespace', text: ' ', offset: 0 },
+		{ kind: 'word', text: '_', offset: 1 },
+		{ kind: 'whitespace', text: ' \t', offset: 2 }
+	]);
 });
 
 test('apostrophe comments after continuations remain separate through every newline', () => {
-    for (const marker of ["'", '\u2018', '\u2019']) {
-        for (const padding of ['', ' ', '\t', '\u00A0\u2003\t']) {
-            for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-                for (const contents of ['', '😀 "quotes" [名] REM : _']) {
-                    const comment = marker + contents;
-                    const commentOffset = 3 + padding.length;
-                    const newlineOffset = commentOffset + comment.length;
-                    assert.deepEqual(
-                        tokenize('x _' + padding + comment + newline + 'Next'),
-                        [
-                            { kind: 'word', text: 'x', offset: 0 },
-                            { kind: 'whitespace', text: ' ', offset: 1 },
-                            {
-                                kind: 'lineContinuation',
-                                text: '_' + padding,
-                                offset: 2
-                            },
-                            {
-                                kind: 'comment',
-                                text: comment,
-                                offset: commentOffset
-                            },
-                            {
-                                kind: 'newline',
-                                text: newline,
-                                offset: newlineOffset
-                            },
-                            {
-                                kind: 'word',
-                                text: 'Next',
-                                offset: newlineOffset + newline.length
-                            }
-                        ]
-                    );
-                }
-            }
-        }
-    }
+	for (const marker of ["'", '\u2018', '\u2019']) {
+		for (const padding of ['', ' ', '\t', '\u00A0\u2003\t']) {
+			for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+				for (const contents of ['', '😀 "quotes" [名] REM : _']) {
+					const comment = marker + contents;
+					const commentOffset = 3 + padding.length;
+					const newlineOffset = commentOffset + comment.length;
+					assert.deepEqual(tokenize('x _' + padding + comment + newline + 'Next'), [
+						{ kind: 'word', text: 'x', offset: 0 },
+						{ kind: 'whitespace', text: ' ', offset: 1 },
+						{ kind: 'lineContinuation', text: '_' + padding, offset: 2 },
+						{ kind: 'comment', text: comment, offset: commentOffset },
+						{ kind: 'newline', text: newline, offset: newlineOffset },
+						{ kind: 'word', text: 'Next', offset: newlineOffset + newline.length }
+					]);
+				}
+			}
+		}
+	}
 });
 
 test('commented continuations accept all Zs whitespace and preserve UTF-16 offsets', () => {
-    for (const space of [
-        ' ',
-        '\t',
-        '\u00A0',
-        '\u1680',
-        '\u2000',
-        '\u2001',
-        '\u2002',
-        '\u2003',
-        '\u2004',
-        '\u2005',
-        '\u2006',
-        '\u2007',
-        '\u2008',
-        '\u2009',
-        '\u200A',
-        '\u202F',
-        '\u205F',
-        '\u3000'
-    ]) {
-        assert.deepEqual(tokenize('"😀"' + space + '_' + space + "'é\r\n名"), [
-            { kind: 'string', text: '"😀"', offset: 0 },
-            { kind: 'whitespace', text: space, offset: 4 },
-            { kind: 'lineContinuation', text: '_' + space, offset: 5 },
-            { kind: 'comment', text: "'é", offset: 7 },
-            { kind: 'newline', text: '\r\n', offset: 9 },
-            { kind: 'word', text: '名', offset: 11 }
-        ]);
-    }
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		assert.deepEqual(tokenize('"😀"' + space + '_' + space + "'é\r\n名"), [
+			{ kind: 'string', text: '"😀"', offset: 0 },
+			{ kind: 'whitespace', text: space, offset: 4 },
+			{ kind: 'lineContinuation', text: '_' + space, offset: 5 },
+			{ kind: 'comment', text: "'é", offset: 7 },
+			{ kind: 'newline', text: '\r\n', offset: 9 },
+			{ kind: 'word', text: '名', offset: 11 }
+		]);
+	}
 });
 
 test('comments after continuation candidates require a physical terminator', () => {
-    for (const marker of ["'", '\u2018', '\u2019']) {
-        for (const contents of ['', '😀 _', '\u0085\v\f']) {
-            const comment = marker + contents;
-            assert.deepEqual(tokenize(' _\t' + comment), [
-                { kind: 'whitespace', text: ' ', offset: 0 },
-                { kind: 'word', text: '_', offset: 1 },
-                { kind: 'whitespace', text: '\t', offset: 2 },
-                { kind: 'comment', text: comment, offset: 3 }
-            ]);
-            assert.deepEqual(tokenize(' _' + comment + '\n'), [
-                { kind: 'whitespace', text: ' ', offset: 0 },
-                { kind: 'lineContinuation', text: '_', offset: 1 },
-                { kind: 'comment', text: comment, offset: 2 },
-                { kind: 'newline', text: '\n', offset: 2 + comment.length }
-            ]);
-        }
-    }
+	for (const marker of ["'", '\u2018', '\u2019']) {
+		for (const contents of ['', '😀 _', '\u0085\v\f']) {
+			const comment = marker + contents;
+			assert.deepEqual(tokenize(' _\t' + comment), [
+				{ kind: 'whitespace', text: ' ', offset: 0 },
+				{ kind: 'word', text: '_', offset: 1 },
+				{ kind: 'whitespace', text: '\t', offset: 2 },
+				{ kind: 'comment', text: comment, offset: 3 }
+			]);
+			assert.deepEqual(tokenize(' _' + comment + '\n'), [
+				{ kind: 'whitespace', text: ' ', offset: 0 },
+				{ kind: 'lineContinuation', text: '_', offset: 1 },
+				{ kind: 'comment', text: comment, offset: 2 },
+				{ kind: 'newline', text: '\n', offset: 2 + comment.length }
+			]);
+		}
+	}
 });
 
 test('unsupported separators and tails do not turn commented underscores into continuations', () => {
-    for (const source of [
-        "_'text\n",
-        "x_'text\n",
-        " __'text\n",
-        " _name'text\n",
-        " _\u0301'text\n",
-        " _\u200C'text\n",
-        " _\u0085'text\n",
-        " _\uFEFF'text\n",
-        " _\v'text\n",
-        " _\f'text\n",
-        " _ + 'text\n",
-        " _ : 'text\n",
-        ' _ REM text\n',
-        ' _\u201Atext\n',
-        ' _\u201Btext\n',
-        ' _\uFF07text\n'
-    ]) {
-        const tokens = tokenize(source);
-        assert.ok(
-            tokens.every((token) => token.kind !== 'lineContinuation'),
-            source
-        );
-        assert.equal(tokens.map((token) => token.text).join(''), source);
-    }
+	for (const source of [
+		"_'text\n",
+		"x_'text\n",
+		" __'text\n",
+		" _name'text\n",
+		" _\u0301'text\n",
+		" _\u200C'text\n",
+		" _\u0085'text\n",
+		" _\uFEFF'text\n",
+		" _\v'text\n",
+		" _\f'text\n",
+		" _ + 'text\n",
+		" _ : 'text\n",
+		' _ REM text\n',
+		' _\u201Atext\n',
+		' _\u201Btext\n',
+		' _\uFF07text\n'
+	]) {
+		const tokens = tokenize(source);
+		assert.ok(
+			tokens.every((token) => token.kind !== 'lineContinuation'),
+			source
+		);
+		assert.equal(tokens.map((token) => token.text).join(''), source);
+	}
 });
 
 test('comment lookahead preserves later continuations and opaque comment contents', () => {
-    assert.deepEqual(tokenize(" _' _ \"\n _\u2019 _\r\nREM _ 'text\n"), [
-        { kind: 'whitespace', text: ' ', offset: 0 },
-        { kind: 'lineContinuation', text: '_', offset: 1 },
-        { kind: 'comment', text: '\' _ "', offset: 2 },
-        { kind: 'newline', text: '\n', offset: 7 },
-        { kind: 'whitespace', text: ' ', offset: 8 },
-        { kind: 'lineContinuation', text: '_', offset: 9 },
-        { kind: 'comment', text: '\u2019 _', offset: 10 },
-        { kind: 'newline', text: '\r\n', offset: 13 },
-        { kind: 'comment', text: "REM _ 'text", offset: 15 },
-        { kind: 'newline', text: '\n', offset: 26 }
-    ]);
+	assert.deepEqual(tokenize(" _' _ \"\n _\u2019 _\r\nREM _ 'text\n"), [
+		{ kind: 'whitespace', text: ' ', offset: 0 },
+		{ kind: 'lineContinuation', text: '_', offset: 1 },
+		{ kind: 'comment', text: '\' _ "', offset: 2 },
+		{ kind: 'newline', text: '\n', offset: 7 },
+		{ kind: 'whitespace', text: ' ', offset: 8 },
+		{ kind: 'lineContinuation', text: '_', offset: 9 },
+		{ kind: 'comment', text: '\u2019 _', offset: 10 },
+		{ kind: 'newline', text: '\r\n', offset: 13 },
+		{ kind: 'comment', text: "REM _ 'text", offset: 15 },
+		{ kind: 'newline', text: '\n', offset: 26 }
+	]);
 });
 
 test('continuation-like text remains opaque inside literals and comments', () => {
-    for (const [source, kind] of [
-        ['" _ "', 'string'],
-        ['\u201C _ \u201D', 'string'],
-        ['"_"c', 'character'],
-        ['[_name]', 'bracketedIdentifier'],
-        ["' _ \t", 'comment'],
-        ['\u2018 _', 'comment'],
-        ['\u2019 _', 'comment'],
-        ['REM _', 'comment'],
-        ['"open _', 'string']
-    ] as const) {
-        assert.deepEqual(tokenize(source + '\nNext'), [
-            { kind, text: source, offset: 0 },
-            { kind: 'newline', text: '\n', offset: source.length },
-            { kind: 'word', text: 'Next', offset: source.length + 1 }
-        ]);
-    }
+	for (const [source, kind] of [
+		['" _ "', 'string'],
+		['\u201C _ \u201D', 'string'],
+		['"_"c', 'character'],
+		['[_name]', 'bracketedIdentifier'],
+		["' _ \t", 'comment'],
+		['\u2018 _', 'comment'],
+		['\u2019 _', 'comment'],
+		['REM _', 'comment'],
+		['"open _', 'string']
+	] as const) {
+		assert.deepEqual(tokenize(source + '\nNext'), [
+			{ kind, text: source, offset: 0 },
+			{ kind: 'newline', text: '\n', offset: source.length },
+			{ kind: 'word', text: 'Next', offset: source.length + 1 }
+		]);
+	}
 });
 
 test('continuations preserve literal suffixes and next-line REM recognition', () => {
-    for (const literal of ['42UL', '&HFFS', '.5F', '"a"c', '#1/2/2026#']) {
-        const source = literal + ' _\nREM text';
-        assert.deepEqual(tokenize(source), [
-            ...tokenize(literal),
-            { kind: 'whitespace', text: ' ', offset: literal.length },
-            { kind: 'lineContinuation', text: '_', offset: literal.length + 1 },
-            { kind: 'newline', text: '\n', offset: literal.length + 2 },
-            { kind: 'comment', text: 'REM text', offset: literal.length + 3 }
-        ]);
-    }
-    assert.ok(
-        tokenize('x +\ny').every((token) => token.kind !== 'lineContinuation')
-    );
+	for (const literal of ['42UL', '&HFFS', '.5F', '"a"c', '#1/2/2026#']) {
+		const source = literal + ' _\nREM text';
+		assert.deepEqual(tokenize(source), [
+			...tokenize(literal),
+			{ kind: 'whitespace', text: ' ', offset: literal.length },
+			{ kind: 'lineContinuation', text: '_', offset: literal.length + 1 },
+			{ kind: 'newline', text: '\n', offset: literal.length + 2 },
+			{ kind: 'comment', text: 'REM text', offset: literal.length + 3 }
+		]);
+	}
+	assert.ok(tokenize('x +\ny').every((token) => token.kind !== 'lineContinuation'));
 });
 
 test('tokenization preserves every source code unit and offset', () => {
-    const source = 'Dim [Class] = "a""b"\r\n\t\' comment\nDim café = 42';
-    const tokens = tokenize(source);
-    assert.equal(tokens.map((token) => token.text).join(''), source);
-    let offset = 0;
-    for (const token of tokens) {
-        assert.equal(token.offset, offset);
-        offset += token.text.length;
-    }
-    assert.equal(offset, source.length);
+	const source = 'Dim [Class] = "a""b"\r\n\t\' comment\nDim café = 42';
+	const tokens = tokenize(source);
+	assert.equal(tokens.map((token) => token.text).join(''), source);
+	let offset = 0;
+	for (const token of tokens) {
+		assert.equal(token.offset, offset);
+		offset += token.text.length;
+	}
+	assert.equal(offset, source.length);
 });
 
 test('all supported apostrophe markers start opaque comments anywhere on a line', () => {
-    for (const marker of ["'", '\u2018', '\u2019']) {
-        for (const contents of [
-            '',
-            'text',
-            ' "😀" [Class] : REM _',
-            '\u2018\u2019'
-        ]) {
-            const comment = marker + contents;
-            for (const prefix of [
-                '',
-                '\t\u00A0',
-                'name',
-                '[名]',
-                '42',
-                ':',
-                '.'
-            ]) {
-                assert.deepEqual(tokenize(prefix + comment), [
-                    ...tokenize(prefix),
-                    { kind: 'comment', text: comment, offset: prefix.length }
-                ]);
-            }
-        }
-    }
+	for (const marker of ["'", '\u2018', '\u2019']) {
+		for (const contents of ['', 'text', ' "😀" [Class] : REM _', '\u2018\u2019']) {
+			const comment = marker + contents;
+			for (const prefix of ['', '\t\u00A0', 'name', '[名]', '42', ':', '.']) {
+				assert.deepEqual(tokenize(prefix + comment), [...tokenize(prefix), { kind: 'comment', text: comment, offset: prefix.length }]);
+			}
+		}
+	}
 });
 
 test('Unicode apostrophe comments preserve exact UTF-16 offsets and newline recovery', () => {
-    for (const marker of ['\u2018', '\u2019']) {
-        for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-            assert.deepEqual(
-                tokenize('"😀"' + marker + 'x _' + newline + 'Next'),
-                [
-                    { kind: 'string', text: '"😀"', offset: 0 },
-                    { kind: 'comment', text: marker + 'x _', offset: 4 },
-                    { kind: 'newline', text: newline, offset: 8 },
-                    { kind: 'word', text: 'Next', offset: 8 + newline.length }
-                ]
-            );
-        }
-        for (const control of ['\u0085', '\v', '\f']) {
-            const source = marker + 'a' + control + 'b';
-            assert.deepEqual(tokenize(source), [
-                { kind: 'comment', text: source, offset: 0 }
-            ]);
-        }
-    }
+	for (const marker of ['\u2018', '\u2019']) {
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			assert.deepEqual(tokenize('"😀"' + marker + 'x _' + newline + 'Next'), [
+				{ kind: 'string', text: '"😀"', offset: 0 },
+				{ kind: 'comment', text: marker + 'x _', offset: 4 },
+				{ kind: 'newline', text: newline, offset: 8 },
+				{ kind: 'word', text: 'Next', offset: 8 + newline.length }
+			]);
+		}
+		for (const control of ['\u0085', '\v', '\f']) {
+			const source = marker + 'a' + control + 'b';
+			assert.deepEqual(tokenize(source), [{ kind: 'comment', text: source, offset: 0 }]);
+		}
+	}
 });
 
 test('numeric and character suffixes attach before Unicode apostrophe comments', () => {
-    for (const marker of ['\u2018', '\u2019']) {
-        const comment = marker + 'text';
-        for (const digits of ['001_234', '&H_FF', '&B_10', '&O_07']) {
-            for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
-                const literal = digits + suffix;
-                assert.deepEqual(tokenize(literal + comment), [
-                    { kind: 'number', text: literal, offset: 0 },
-                    { kind: 'comment', text: comment, offset: literal.length }
-                ]);
-            }
-        }
-        for (const digits of ['42', '1.25', '.5', '1_0.25e-0_2']) {
-            for (const suffix of [
-                'D',
-                'd',
-                'F',
-                'f',
-                'R',
-                'r',
-                '@',
-                '!',
-                '#'
-            ]) {
-                const literal = digits + suffix;
-                assert.deepEqual(tokenize(literal + comment), [
-                    { kind: 'number', text: literal, offset: 0 },
-                    { kind: 'comment', text: comment, offset: literal.length }
-                ]);
-            }
-        }
-        for (const literal of ['"a"c', '"é"C', '""""c']) {
-            assert.deepEqual(tokenize(literal + comment), [
-                { kind: 'character', text: literal, offset: 0 },
-                { kind: 'comment', text: comment, offset: literal.length }
-            ]);
-        }
-    }
+	for (const marker of ['\u2018', '\u2019']) {
+		const comment = marker + 'text';
+		for (const digits of ['001_234', '&H_FF', '&B_10', '&O_07']) {
+			for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
+				const literal = digits + suffix;
+				assert.deepEqual(tokenize(literal + comment), [
+					{ kind: 'number', text: literal, offset: 0 },
+					{ kind: 'comment', text: comment, offset: literal.length }
+				]);
+			}
+		}
+		for (const digits of ['42', '1.25', '.5', '1_0.25e-0_2']) {
+			for (const suffix of ['D', 'd', 'F', 'f', 'R', 'r', '@', '!', '#']) {
+				const literal = digits + suffix;
+				assert.deepEqual(tokenize(literal + comment), [
+					{ kind: 'number', text: literal, offset: 0 },
+					{ kind: 'comment', text: comment, offset: literal.length }
+				]);
+			}
+		}
+		for (const literal of ['"a"c', '"é"C', '""""c']) {
+			assert.deepEqual(tokenize(literal + comment), [
+				{ kind: 'character', text: literal, offset: 0 },
+				{ kind: 'comment', text: comment, offset: literal.length }
+			]);
+		}
+	}
 });
 
 test('Unicode apostrophes inside strings, characters and existing comments stay opaque', () => {
-    for (const marker of ['\u2018', '\u2019']) {
-        for (const [source, kind] of [
-            [`"a${marker}""b"`, 'string'],
-            [`"${marker}"c`, 'character'],
-            [`"open${marker}text`, 'string'],
-            [`'text${marker}text`, 'comment'],
-            [`REM text${marker}text`, 'comment']
-        ] as const) {
-            assert.deepEqual(tokenize(source), [
-                { kind, text: source, offset: 0 }
-            ]);
-        }
-    }
+	for (const marker of ['\u2018', '\u2019']) {
+		for (const [source, kind] of [
+			[`"a${marker}""b"`, 'string'],
+			[`"${marker}"c`, 'character'],
+			[`"open${marker}text`, 'string'],
+			[`'text${marker}text`, 'comment'],
+			[`REM text${marker}text`, 'comment']
+		] as const) {
+			assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+		}
+	}
 });
 
 test('unsupported quote lookalikes do not start apostrophe comments', () => {
-    for (const marker of ['`', '\u201A', '\u201B', '\u2032', '\uFF07']) {
-        assert.deepEqual(tokenize(marker + 'text'), [
-            { kind: 'other', text: marker, offset: 0 },
-            { kind: 'word', text: 'text', offset: 1 }
-        ]);
-    }
-    // Modifier-letter apostrophe remains an identifier character (Unicode Lm).
-    assert.deepEqual(tokenize('a\u02BCb'), [
-        { kind: 'word', text: 'a\u02BCb', offset: 0 }
-    ]);
+	for (const marker of ['`', '\u201A', '\u201B', '\u2032', '\uFF07']) {
+		assert.deepEqual(tokenize(marker + 'text'), [
+			{ kind: 'other', text: marker, offset: 0 },
+			{ kind: 'word', text: 'text', offset: 1 }
+		]);
+	}
+	// Modifier-letter apostrophe remains an identifier character (Unicode Lm).
+	assert.deepEqual(tokenize('a\u02BCb'), [{ kind: 'word', text: 'a\u02BCb', offset: 0 }]);
 });
 
 test('string delimiters accept every ASCII and Unicode double-quote combination', () => {
-    for (const open of ['"', '\u201C', '\u201D']) {
-        for (const close of ['"', '\u201C', '\u201D']) {
-            for (const content of [
-                '',
-                'café 😀',
-                "'\u2018\u2019 REM #1/2/2026# [名]"
-            ]) {
-                const source = open + content + close;
-                assert.deepEqual(tokenize(source), [
-                    { kind: 'string', text: source, offset: 0 }
-                ]);
-            }
-            for (const content of ['a', 'é', '\u2018']) {
-                for (const suffix of ['C', 'c']) {
-                    const source = open + content + close + suffix;
-                    assert.deepEqual(tokenize(source), [
-                        { kind: 'character', text: source, offset: 0 }
-                    ]);
-                }
-            }
-        }
-    }
+	for (const open of ['"', '\u201C', '\u201D']) {
+		for (const close of ['"', '\u201C', '\u201D']) {
+			for (const content of ['', 'café 😀', "'\u2018\u2019 REM #1/2/2026# [名]"]) {
+				const source = open + content + close;
+				assert.deepEqual(tokenize(source), [{ kind: 'string', text: source, offset: 0 }]);
+			}
+			for (const content of ['a', 'é', '\u2018']) {
+				for (const suffix of ['C', 'c']) {
+					const source = open + content + close + suffix;
+					assert.deepEqual(tokenize(source), [{ kind: 'character', text: source, offset: 0 }]);
+				}
+			}
+		}
+	}
 });
 
 test('mixed double-quote escape pairs retain raw spelling in strings and characters', () => {
-    for (const open of ['"', '\u201C', '\u201D']) {
-        for (const close of ['"', '\u201C', '\u201D']) {
-            for (const first of ['"', '\u201C', '\u201D']) {
-                for (const second of ['"', '\u201C', '\u201D']) {
-                    const pair = first + second;
-                    const string = open + 'a' + pair + 'b' + close;
-                    const character = open + pair + close + 'c';
-                    assert.deepEqual(tokenize(string), [
-                        { kind: 'string', text: string, offset: 0 }
-                    ]);
-                    assert.deepEqual(tokenize(character), [
-                        { kind: 'character', text: character, offset: 0 }
-                    ]);
-                }
-            }
-        }
-    }
+	for (const open of ['"', '\u201C', '\u201D']) {
+		for (const close of ['"', '\u201C', '\u201D']) {
+			for (const first of ['"', '\u201C', '\u201D']) {
+				for (const second of ['"', '\u201C', '\u201D']) {
+					const pair = first + second;
+					const string = open + 'a' + pair + 'b' + close;
+					const character = open + pair + close + 'c';
+					assert.deepEqual(tokenize(string), [{ kind: 'string', text: string, offset: 0 }]);
+					assert.deepEqual(tokenize(character), [{ kind: 'character', text: character, offset: 0 }]);
+				}
+			}
+		}
+	}
 });
 
 test('Unicode double-quoted strings recover at EOF and every line terminator', () => {
-    for (const quote of ['\u201C', '\u201D']) {
-        for (const source of [quote, quote + 'open', quote + 'a"\u201D']) {
-            assert.deepEqual(tokenize(source), [
-                { kind: 'string', text: source, offset: 0 }
-            ]);
-        }
-        for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
-            assert.deepEqual(tokenize(quote + '😀' + newline + '"a"c'), [
-                { kind: 'string', text: quote + '😀', offset: 0 },
-                { kind: 'newline', text: newline, offset: 3 },
-                { kind: 'character', text: '"a"c', offset: 3 + newline.length }
-            ]);
-        }
-        for (const control of ['\u0085', '\v', '\f']) {
-            const source = quote + 'a' + control + 'b' + quote;
-            assert.deepEqual(tokenize(source), [
-                { kind: 'string', text: source, offset: 0 }
-            ]);
-        }
-    }
+	for (const quote of ['\u201C', '\u201D']) {
+		for (const source of [quote, quote + 'open', quote + 'a"\u201D']) {
+			assert.deepEqual(tokenize(source), [{ kind: 'string', text: source, offset: 0 }]);
+		}
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			assert.deepEqual(tokenize(quote + '😀' + newline + '"a"c'), [
+				{ kind: 'string', text: quote + '😀', offset: 0 },
+				{ kind: 'newline', text: newline, offset: 3 },
+				{ kind: 'character', text: '"a"c', offset: 3 + newline.length }
+			]);
+		}
+		for (const control of ['\u0085', '\v', '\f']) {
+			const source = quote + 'a' + control + 'b' + quote;
+			assert.deepEqual(tokenize(source), [{ kind: 'string', text: source, offset: 0 }]);
+		}
+	}
 });
 
 test('Unicode quote boundaries preserve suffixes and UTF-16 offsets', () => {
-    assert.deepEqual(tokenize('"😀" 42UL\u201Ca\u201Dc\u2019text'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'number', text: '42UL', offset: 5 },
-        { kind: 'character', text: '\u201Ca\u201Dc', offset: 9 },
-        { kind: 'comment', text: '\u2019text', offset: 13 }
-    ]);
-    for (const quote of ['\u201C', '\u201D']) {
-        for (const literal of [
-            '42S',
-            '42i',
-            '42L',
-            '42US',
-            '42UI',
-            '42UL',
-            '42%',
-            '42&',
-            '&HFFS',
-            '&B10UL',
-            '&O07UI',
-            '1.25D',
-            '.5f',
-            '1e2R',
-            '42@',
-            '42!',
-            '42#',
-            '"a"c'
-        ]) {
-            const kind = literal.startsWith('"') ? 'character' : 'number';
-            const string = quote + 'text' + quote;
-            assert.deepEqual(tokenize(literal + string), [
-                { kind, text: literal, offset: 0 },
-                { kind: 'string', text: string, offset: literal.length }
-            ]);
-        }
-    }
+	assert.deepEqual(tokenize('"😀" 42UL\u201Ca\u201Dc\u2019text'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'number', text: '42UL', offset: 5 },
+		{ kind: 'character', text: '\u201Ca\u201Dc', offset: 9 },
+		{ kind: 'comment', text: '\u2019text', offset: 13 }
+	]);
+	for (const quote of ['\u201C', '\u201D']) {
+		for (const literal of ['42S', '42i', '42L', '42US', '42UI', '42UL', '42%', '42&', '&HFFS', '&B10UL', '&O07UI', '1.25D', '.5f', '1e2R', '42@', '42!', '42#', '"a"c']) {
+			const kind = literal.startsWith('"') ? 'character' : 'number';
+			const string = quote + 'text' + quote;
+			assert.deepEqual(tokenize(literal + string), [
+				{ kind, text: literal, offset: 0 },
+				{ kind: 'string', text: string, offset: literal.length }
+			]);
+		}
+	}
 });
 
 test('Unicode character delimiters retain unsupported contents and suffix fallback', () => {
-    for (const content of ['', 'ab', 'e\u0301', '😀', '\uD800', '\uDC00']) {
-        const literal = '\u201C' + content + '\u201D';
-        assert.deepEqual(tokenize(literal + 'c'), [
-            { kind: 'string', text: literal, offset: 0 },
-            { kind: 'word', text: 'c', offset: literal.length }
-        ]);
-    }
-    for (const tail of ['Class', 'Cé', 'C\u0301', 'C?', 'C[']) {
-        assert.deepEqual(tokenize('\u201Ca\u201D' + tail), [
-            { kind: 'string', text: '\u201Ca\u201D', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: token.offset + 3
-            }))
-        ]);
-    }
+	for (const content of ['', 'ab', 'e\u0301', '😀', '\uD800', '\uDC00']) {
+		const literal = '\u201C' + content + '\u201D';
+		assert.deepEqual(tokenize(literal + 'c'), [
+			{ kind: 'string', text: literal, offset: 0 },
+			{ kind: 'word', text: 'c', offset: literal.length }
+		]);
+	}
+	for (const tail of ['Class', 'Cé', 'C\u0301', 'C?', 'C[']) {
+		assert.deepEqual(tokenize('\u201Ca\u201D' + tail), [{ kind: 'string', text: '\u201Ca\u201D', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + 3 }))]);
+	}
 });
 
 test('Unicode double quotes stay opaque in comments and exclude other lookalikes', () => {
-    for (const prefix of ["'", '\u2018', '\u2019', 'REM ']) {
-        const source = prefix + '\u201Ctext\u201D "a"c';
-        assert.deepEqual(tokenize(source), [
-            { kind: 'comment', text: source, offset: 0 }
-        ]);
-    }
-    for (const quote of ['\u201E', '\u201F', '\u2033', '\uFF02']) {
-        assert.deepEqual(tokenize(quote + 'text' + quote), [
-            { kind: 'other', text: quote, offset: 0 },
-            { kind: 'word', text: 'text', offset: 1 },
-            { kind: 'other', text: quote, offset: 5 }
-        ]);
-    }
+	for (const prefix of ["'", '\u2018', '\u2019', 'REM ']) {
+		const source = prefix + '\u201Ctext\u201D "a"c';
+		assert.deepEqual(tokenize(source), [{ kind: 'comment', text: source, offset: 0 }]);
+	}
+	for (const quote of ['\u201E', '\u201F', '\u2033', '\uFF02']) {
+		assert.deepEqual(tokenize(quote + 'text' + quote), [
+			{ kind: 'other', text: quote, offset: 0 },
+			{ kind: 'word', text: 'text', offset: 1 },
+			{ kind: 'other', text: quote, offset: 5 }
+		]);
+	}
 });
 
 test('apostrophes and escaped quotes inside strings do not start comments', () => {
-    const tokens = tokenize('Dim s = "it\'s ""VB""" \' comment');
-    assert.equal(
-        tokens.find((token) => token.kind === 'string')?.text,
-        '"it\'s ""VB"""'
-    );
-    assert.equal(
-        tokens.find((token) => token.kind === 'comment')?.text,
-        "' comment"
-    );
+	const tokens = tokenize('Dim s = "it\'s ""VB""" \' comment');
+	assert.equal(tokens.find((token) => token.kind === 'string')?.text, '"it\'s ""VB"""');
+	assert.equal(tokens.find((token) => token.kind === 'comment')?.text, "' comment");
 });
 
 test('empty, incomplete and mixed-EOL input remain unchanged', () => {
-    for (const source of [
-        '',
-        'Dim x = "',
-        '\tDim x = 3\r\n\n',
-        'Dim xml = <a> x </a>'
-    ]) {
-        assert.equal(formatDocument(source), source);
-    }
+	for (const source of ['', 'Dim x = "', '\tDim x = 3\r\n\n', 'Dim xml = <a> x </a>']) {
+		assert.equal(formatDocument(source), source);
+	}
 });
 
 test('formatting is idempotent', () => {
-    const source = 'Module M\n    Sub Main()\n    End Sub\nEnd Module\n';
-    assert.equal(
-        formatDocument(formatDocument(source)),
-        formatDocument(source)
-    );
+	const source = 'Module M\n    Sub Main()\n    End Sub\nEnd Module\n';
+	assert.equal(formatDocument(formatDocument(source)), formatDocument(source));
 });
 
 test('complete ASCII bracketed identifiers are distinct from words', () => {
-    assert.deepEqual(tokenize('[Class].[_value2]([x])'), [
-        { kind: 'bracketedIdentifier', text: '[Class]', offset: 0 },
-        { kind: 'other', text: '.', offset: 7 },
-        { kind: 'bracketedIdentifier', text: '[_value2]', offset: 8 },
-        { kind: 'other', text: '(', offset: 17 },
-        { kind: 'bracketedIdentifier', text: '[x]', offset: 18 },
-        { kind: 'other', text: ')', offset: 21 }
-    ]);
-    for (const source of ['[class]', '[A1_]', '[_1]', '[__]']) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'bracketedIdentifier', text: source, offset: 0 }
-        ]);
-    }
+	assert.deepEqual(tokenize('[Class].[_value2]([x])'), [
+		{ kind: 'bracketedIdentifier', text: '[Class]', offset: 0 },
+		{ kind: 'other', text: '.', offset: 7 },
+		{ kind: 'bracketedIdentifier', text: '[_value2]', offset: 8 },
+		{ kind: 'other', text: '(', offset: 17 },
+		{ kind: 'bracketedIdentifier', text: '[x]', offset: 18 },
+		{ kind: 'other', text: ')', offset: 21 }
+	]);
+	for (const source of ['[class]', '[A1_]', '[_1]', '[__]']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'bracketedIdentifier', text: source, offset: 0 }]);
+	}
 });
 
 test('brackets in strings and apostrophe comments remain opaque', () => {
-    assert.deepEqual(tokenize('"[Class]" \' [Sub]'), [
-        { kind: 'string', text: '"[Class]"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 9 },
-        { kind: 'comment', text: "' [Sub]", offset: 10 }
-    ]);
+	assert.deepEqual(tokenize('"[Class]" \' [Sub]'), [
+		{ kind: 'string', text: '"[Class]"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 9 },
+		{ kind: 'comment', text: "' [Sub]", offset: 10 }
+	]);
 });
 
 test('malformed and unsupported bracketed names retain fallback tokens', () => {
-    for (const source of [
-        '[',
-        '[]',
-        '[_]',
-        '[1name]',
-        '[two words]',
-        '[name$]',
-        '[unfinished',
-        '[name\r\n]'
-    ]) {
-        // Compare with the preexisting word/punctuation rules: replacing the
-        // opening bracket cannot affect how the rest of the input is scanned.
-        const fallback = tokenize(`?${source.slice(1)}`);
-        assert.deepEqual(tokenize(source), [
-            { kind: 'other', text: '[', offset: 0 },
-            ...fallback.slice(1)
-        ]);
-    }
+	for (const source of ['[', '[]', '[_]', '[1name]', '[two words]', '[name$]', '[unfinished', '[name\r\n]']) {
+		// Compare with the preexisting word/punctuation rules: replacing the
+		// opening bracket cannot affect how the rest of the input is scanned.
+		const fallback = tokenize(`?${source.slice(1)}`);
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '[', offset: 0 }, ...fallback.slice(1)]);
+	}
 });
 
 test('an incomplete bracketed name does not consume the next line', () => {
-    assert.deepEqual(tokenize('[Open\r\n[Next]'), [
-        { kind: 'other', text: '[', offset: 0 },
-        { kind: 'word', text: 'Open', offset: 1 },
-        { kind: 'newline', text: '\r\n', offset: 5 },
-        { kind: 'bracketedIdentifier', text: '[Next]', offset: 7 }
-    ]);
+	assert.deepEqual(tokenize('[Open\r\n[Next]'), [
+		{ kind: 'other', text: '[', offset: 0 },
+		{ kind: 'word', text: 'Open', offset: 1 },
+		{ kind: 'newline', text: '\r\n', offset: 5 },
+		{ kind: 'bracketedIdentifier', text: '[Next]', offset: 7 }
+	]);
 });
 
 test('adjacent brackets and following comments keep their boundaries', () => {
-    assert.deepEqual(tokenize("[[Class]]'[Sub]"), [
-        { kind: 'other', text: '[', offset: 0 },
-        { kind: 'bracketedIdentifier', text: '[Class]', offset: 1 },
-        { kind: 'other', text: ']', offset: 8 },
-        { kind: 'comment', text: "'[Sub]", offset: 9 }
-    ]);
+	assert.deepEqual(tokenize("[[Class]]'[Sub]"), [
+		{ kind: 'other', text: '[', offset: 0 },
+		{ kind: 'bracketedIdentifier', text: '[Class]', offset: 1 },
+		{ kind: 'other', text: ']', offset: 8 },
+		{ kind: 'comment', text: "'[Sub]", offset: 9 }
+	]);
 });
 
 test('REM comments preserve casing and opaque contents through end of line', () => {
-    for (const source of [
-        'REM',
-        'rem comment',
-        'ReM\t"quotes" \' apostrophe [Class] : REM 😀 _'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'comment', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['REM', 'rem comment', 'ReM\t"quotes" \' apostrophe [Class] : REM 😀 _']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'comment', text: source, offset: 0 }]);
+	}
 });
 
 test('REM comments follow indentation, statement separators and code', () => {
-    for (const prefix of ['  ', '\t', ':', 'label: ', 'x = 1 ', 'x = 1:\t']) {
-        const source = `${prefix}REM comment`;
-        const tokens = tokenize(source);
-        assert.deepEqual(tokens.at(-1), {
-            kind: 'comment',
-            text: 'REM comment',
-            offset: prefix.length
-        });
-        assert.deepEqual(tokens.slice(0, -1), tokenize(prefix));
-        assert.equal(tokens.map((token) => token.text).join(''), source);
-    }
+	for (const prefix of ['  ', '\t', ':', 'label: ', 'x = 1 ', 'x = 1:\t']) {
+		const source = `${prefix}REM comment`;
+		const tokens = tokenize(source);
+		assert.deepEqual(tokens.at(-1), { kind: 'comment', text: 'REM comment', offset: prefix.length });
+		assert.deepEqual(tokens.slice(0, -1), tokenize(prefix));
+		assert.equal(tokens.map((token) => token.text).join(''), source);
+	}
 });
 
 test('REM comments stop before CRLF, CR and LF even after continuation text', () => {
-    for (const eol of ['\r\n', '\r', '\n']) {
-        for (const comment of ['REM', 'REM comment _']) {
-            assert.deepEqual(tokenize(`${comment}${eol}Next`), [
-                { kind: 'comment', text: comment, offset: 0 },
-                { kind: 'newline', text: eol, offset: comment.length },
-                {
-                    kind: 'word',
-                    text: 'Next',
-                    offset: comment.length + eol.length
-                }
-            ]);
-        }
-    }
+	for (const eol of ['\r\n', '\r', '\n']) {
+		for (const comment of ['REM', 'REM comment _']) {
+			assert.deepEqual(tokenize(`${comment}${eol}Next`), [
+				{ kind: 'comment', text: comment, offset: 0 },
+				{ kind: 'newline', text: eol, offset: comment.length },
+				{ kind: 'word', text: 'Next', offset: comment.length + eol.length }
+			]);
+		}
+	}
 });
 
 test('REM-like names and unsupported boundaries do not start comments', () => {
-    for (const source of [
-        'Remember value',
-        'REM1 value',
-        'REM_name value',
-        '_REM value',
-        'REMé value',
-        'éREM value',
-        'REM$ value',
-        'REM: value',
-        'REM"value"',
-        'obj.Rem value',
-        'obj. Rem value',
-        'obj!Rem value',
-        'obj!\tRem value',
-        '[Rem] value'
-    ]) {
-        assert.equal(
-            tokenize(source).some((token) => token.kind === 'comment'),
-            false,
-            source
-        );
-    }
+	for (const source of [
+		'Remember value',
+		'REM1 value',
+		'REM_name value',
+		'_REM value',
+		'REMé value',
+		'éREM value',
+		'REM$ value',
+		'REM: value',
+		'REM"value"',
+		'obj.Rem value',
+		'obj. Rem value',
+		'obj!Rem value',
+		'obj!\tRem value',
+		'[Rem] value'
+	]) {
+		assert.equal(
+			tokenize(source).some((token) => token.kind === 'comment'),
+			false,
+			source
+		);
+	}
 });
 
 test('REM inside strings, bracketed names and apostrophe comments stays opaque', () => {
-    assert.deepEqual(tokenize('"REM text" [Rem] \' REM more'), [
-        { kind: 'string', text: '"REM text"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 10 },
-        { kind: 'bracketedIdentifier', text: '[Rem]', offset: 11 },
-        { kind: 'whitespace', text: ' ', offset: 16 },
-        { kind: 'comment', text: "' REM more", offset: 17 }
-    ]);
+	assert.deepEqual(tokenize('"REM text" [Rem] \' REM more'), [
+		{ kind: 'string', text: '"REM text"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 10 },
+		{ kind: 'bracketedIdentifier', text: '[Rem]', offset: 11 },
+		{ kind: 'whitespace', text: ' ', offset: 16 },
+		{ kind: 'comment', text: "' REM more", offset: 17 }
+	]);
 });
 
 test('decimal digit runs preserve raw spelling without numeric conversion', () => {
-    for (const source of [
-        '0',
-        '7',
-        '42',
-        '00042',
-        '9007199254740993',
-        '123456789012345678901234567890'
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['0', '7', '42', '00042', '9007199254740993', '123456789012345678901234567890']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('numbers keep signs, operators and punctuation in separate tokens', () => {
-    assert.deepEqual(tokenize('(-12,+003)*4'), [
-        { kind: 'other', text: '(', offset: 0 },
-        { kind: 'other', text: '-', offset: 1 },
-        { kind: 'number', text: '12', offset: 2 },
-        { kind: 'other', text: ',', offset: 4 },
-        { kind: 'other', text: '+', offset: 5 },
-        { kind: 'number', text: '003', offset: 6 },
-        { kind: 'other', text: ')', offset: 9 },
-        { kind: 'other', text: '*', offset: 10 },
-        { kind: 'number', text: '4', offset: 11 }
-    ]);
+	assert.deepEqual(tokenize('(-12,+003)*4'), [
+		{ kind: 'other', text: '(', offset: 0 },
+		{ kind: 'other', text: '-', offset: 1 },
+		{ kind: 'number', text: '12', offset: 2 },
+		{ kind: 'other', text: ',', offset: 4 },
+		{ kind: 'other', text: '+', offset: 5 },
+		{ kind: 'number', text: '003', offset: 6 },
+		{ kind: 'other', text: ')', offset: 9 },
+		{ kind: 'other', text: '*', offset: 10 },
+		{ kind: 'number', text: '4', offset: 11 }
+	]);
 });
 
 test('numbers preserve newline boundaries and UTF-16 offsets', () => {
-    assert.deepEqual(tokenize('"😀" 12\r\n34\r5\n6'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'number', text: '12', offset: 5 },
-        { kind: 'newline', text: '\r\n', offset: 7 },
-        { kind: 'number', text: '34', offset: 9 },
-        { kind: 'newline', text: '\r', offset: 11 },
-        { kind: 'number', text: '5', offset: 12 },
-        { kind: 'newline', text: '\n', offset: 13 },
-        { kind: 'number', text: '6', offset: 14 }
-    ]);
+	assert.deepEqual(tokenize('"😀" 12\r\n34\r5\n6'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'number', text: '12', offset: 5 },
+		{ kind: 'newline', text: '\r\n', offset: 7 },
+		{ kind: 'number', text: '34', offset: 9 },
+		{ kind: 'newline', text: '\r', offset: 11 },
+		{ kind: 'number', text: '5', offset: 12 },
+		{ kind: 'newline', text: '\n', offset: 13 },
+		{ kind: 'number', text: '6', offset: 14 }
+	]);
 });
 
 test('digits inside identifiers, strings and comments remain opaque', () => {
-    assert.deepEqual(tokenize('item42 [Value123] "456" \' 789'), [
-        { kind: 'word', text: 'item42', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 6 },
-        { kind: 'bracketedIdentifier', text: '[Value123]', offset: 7 },
-        { kind: 'whitespace', text: ' ', offset: 17 },
-        { kind: 'string', text: '"456"', offset: 18 },
-        { kind: 'whitespace', text: ' ', offset: 23 },
-        { kind: 'comment', text: "' 789", offset: 24 }
-    ]);
-    assert.deepEqual(tokenize('REM 123'), [
-        { kind: 'comment', text: 'REM 123', offset: 0 }
-    ]);
+	assert.deepEqual(tokenize('item42 [Value123] "456" \' 789'), [
+		{ kind: 'word', text: 'item42', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 6 },
+		{ kind: 'bracketedIdentifier', text: '[Value123]', offset: 7 },
+		{ kind: 'whitespace', text: ' ', offset: 17 },
+		{ kind: 'string', text: '"456"', offset: 18 },
+		{ kind: 'whitespace', text: ' ', offset: 23 },
+		{ kind: 'comment', text: "' 789", offset: 24 }
+	]);
+	assert.deepEqual(tokenize('REM 123'), [{ kind: 'comment', text: 'REM 123', offset: 0 }]);
 });
 
 test('only ASCII decimal digits are recognized in this slice', () => {
-    assert.deepEqual(tokenize('１２٣'), [
-        { kind: 'other', text: '１', offset: 0 },
-        { kind: 'other', text: '２', offset: 1 },
-        { kind: 'other', text: '٣', offset: 2 }
-    ]);
+	assert.deepEqual(tokenize('１２٣'), [
+		{ kind: 'other', text: '１', offset: 0 },
+		{ kind: 'other', text: '２', offset: 1 },
+		{ kind: 'other', text: '٣', offset: 2 }
+	]);
 });
 
 test('unsupported numeric forms retain separate components', () => {
-    assert.deepEqual(tokenize('12.  1E_ 42FD 1_bad &Q77'), [
-        { kind: 'number', text: '12', offset: 0 },
-        { kind: 'other', text: '.', offset: 2 },
-        { kind: 'whitespace', text: '  ', offset: 3 },
-        { kind: 'number', text: '1', offset: 5 },
-        { kind: 'word', text: 'E_', offset: 6 },
-        { kind: 'whitespace', text: ' ', offset: 8 },
-        { kind: 'number', text: '42', offset: 9 },
-        { kind: 'word', text: 'FD', offset: 11 },
-        { kind: 'whitespace', text: ' ', offset: 13 },
-        { kind: 'number', text: '1', offset: 14 },
-        { kind: 'word', text: '_bad', offset: 15 },
-        { kind: 'whitespace', text: ' ', offset: 19 },
-        { kind: 'other', text: '&', offset: 20 },
-        { kind: 'word', text: 'Q77', offset: 21 }
-    ]);
+	assert.deepEqual(tokenize('12.  1E_ 42FD 1_bad &Q77'), [
+		{ kind: 'number', text: '12', offset: 0 },
+		{ kind: 'other', text: '.', offset: 2 },
+		{ kind: 'whitespace', text: '  ', offset: 3 },
+		{ kind: 'number', text: '1', offset: 5 },
+		{ kind: 'word', text: 'E_', offset: 6 },
+		{ kind: 'whitespace', text: ' ', offset: 8 },
+		{ kind: 'number', text: '42', offset: 9 },
+		{ kind: 'word', text: 'FD', offset: 11 },
+		{ kind: 'whitespace', text: ' ', offset: 13 },
+		{ kind: 'number', text: '1', offset: 14 },
+		{ kind: 'word', text: '_bad', offset: 15 },
+		{ kind: 'whitespace', text: ' ', offset: 19 },
+		{ kind: 'other', text: '&', offset: 20 },
+		{ kind: 'word', text: 'Q77', offset: 21 }
+	]);
 });
 
 test('decimal integral suffixes preserve all supported spellings', () => {
-    for (const suffix of [
-        'S',
-        'I',
-        'L',
-        'US',
-        'UI',
-        'UL',
-        's',
-        'i',
-        'l',
-        'us',
-        'ui',
-        'ul',
-        'uS',
-        'Ui',
-        'uL',
-        '%',
-        '&'
-    ]) {
-        const source = `00042${suffix}`;
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const suffix of ['S', 'I', 'L', 'US', 'UI', 'UL', 's', 'i', 'l', 'us', 'ui', 'ul', 'uS', 'Ui', 'uL', '%', '&']) {
+		const source = `00042${suffix}`;
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('integral suffixes stop before supported separators and punctuation', () => {
-    for (const suffix of ['S', 'I', 'L', 'US', 'UI', 'UL', '%', '&']) {
-        for (const tail of [
-            ' ',
-            '\t',
-            '\r\n',
-            '\r',
-            '\n',
-            ',',
-            ')',
-            '.',
-            '+',
-            '-',
-            '*',
-            '/',
-            '\\',
-            '^',
-            '=',
-            '<',
-            '>',
-            ':'
-        ]) {
-            const number = `12${suffix}`;
-            assert.deepEqual(tokenize(`${number}${tail}`), [
-                { kind: 'number', text: number, offset: 0 },
-                ...tokenize(tail).map((token) => ({
-                    ...token,
-                    offset: number.length + token.offset
-                }))
-            ]);
-        }
-    }
+	for (const suffix of ['S', 'I', 'L', 'US', 'UI', 'UL', '%', '&']) {
+		for (const tail of [' ', '\t', '\r\n', '\r', '\n', ',', ')', '.', '+', '-', '*', '/', '\\', '^', '=', '<', '>', ':']) {
+			const number = `12${suffix}`;
+			assert.deepEqual(tokenize(`${number}${tail}`), [{ kind: 'number', text: number, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: number.length + token.offset }))]);
+		}
+	}
 });
 
 test('suffix-like prefixes and unsupported suffixes keep separate tokens', () => {
-    for (const tail of [
-        'ULong',
-        'UI2',
-        'US_name',
-        'U',
-        'UU',
-        'SI',
-        'LL',
-        'ULUL',
-        'Sé',
-        'S\u0301',
-        'S１',
-        'S%',
-        '%I',
-        '&2',
-        '$'
-    ]) {
-        assert.deepEqual(tokenize(`42${tail}`), [
-            { kind: 'number', text: '42', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: 2 + token.offset
-            }))
-        ]);
-    }
+	for (const tail of ['ULong', 'UI2', 'US_name', 'U', 'UU', 'SI', 'LL', 'ULUL', 'Sé', 'S\u0301', 'S１', 'S%', '%I', '&2', '$']) {
+		assert.deepEqual(tokenize(`42${tail}`), [{ kind: 'number', text: '42', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: 2 + token.offset }))]);
+	}
 });
 
 test('suffix recognition preserves signs, UTF-16 offsets and comment boundaries', () => {
-    assert.deepEqual(tokenize('"😀" -12uL\r\n34%\'x'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '12uL', offset: 6 },
-        { kind: 'newline', text: '\r\n', offset: 10 },
-        { kind: 'number', text: '34%', offset: 12 },
-        { kind: 'comment', text: "'x", offset: 15 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -12uL\r\n34%\'x'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '12uL', offset: 6 },
+		{ kind: 'newline', text: '\r\n', offset: 10 },
+		{ kind: 'number', text: '34%', offset: 12 },
+		{ kind: 'comment', text: "'x", offset: 15 }
+	]);
 });
 
 test('suffix text inside identifiers, strings and comments stays opaque', () => {
-    for (const [source, kind] of [
-        ['value42UL', 'word'],
-        ['[value42UL]', 'bracketedIdentifier'],
-        ['"42UL 12% 34&"', 'string'],
-        ["'42UL 12% 34&", 'comment'],
-        ['REM 42UL 12% 34&', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['value42UL', 'word'],
+		['[value42UL]', 'bracketedIdentifier'],
+		['"42UL 12% 34&"', 'string'],
+		["'42UL 12% 34&", 'comment'],
+		['REM 42UL 12% 34&', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('whitespace separates suffix-like words and concatenation operators', () => {
-    assert.deepEqual(tokenize('42 UL & 2'), [
-        { kind: 'number', text: '42', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 2 },
-        { kind: 'word', text: 'UL', offset: 3 },
-        { kind: 'whitespace', text: ' ', offset: 5 },
-        { kind: 'other', text: '&', offset: 6 },
-        { kind: 'whitespace', text: ' ', offset: 7 },
-        { kind: 'number', text: '2', offset: 8 }
-    ]);
+	assert.deepEqual(tokenize('42 UL & 2'), [
+		{ kind: 'number', text: '42', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 2 },
+		{ kind: 'word', text: 'UL', offset: 3 },
+		{ kind: 'whitespace', text: ' ', offset: 5 },
+		{ kind: 'other', text: '&', offset: 6 },
+		{ kind: 'whitespace', text: ' ', offset: 7 },
+		{ kind: 'number', text: '2', offset: 8 }
+	]);
 });
 
 test('single decimal separators preserve grouping and leading zeros', () => {
-    for (const source of [
-        '1_000',
-        '1_000_000',
-        '0_0',
-        '000_042',
-        '1_2_3_4',
-        '9_007_199_254_740_993',
-        `1${'_234'.repeat(1000)}`
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['1_000', '1_000_000', '0_0', '000_042', '1_2_3_4', '9_007_199_254_740_993', `1${'_234'.repeat(1000)}`]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('grouped decimal integers include supported integral suffixes', () => {
-    for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
-        const source = `001_234${suffix}`;
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const suffix of ['S', 'i', 'L', 'uS', 'Ui', 'ul', '%', '&']) {
+		const source = `001_234${suffix}`;
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('unsupported separator placements retain component tokens', () => {
-    assert.deepEqual(tokenize('_123'), [
-        { kind: 'word', text: '_123', offset: 0 }
-    ]);
-    for (const [source, prefix, tail] of [
-        ['12_', '12', '_'],
-        ['12__345', '12', '__345'],
-        ['12_UL', '12', '_UL'],
-        ['12_abc', '12', '_abc'],
-        ['12_３', '12', '_３'],
-        ['1_234_', '1_234', '_'],
-        ['1_234__5', '1_234', '__5']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: prefix, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: prefix.length + token.offset
-            }))
-        ]);
-    }
+	assert.deepEqual(tokenize('_123'), [{ kind: 'word', text: '_123', offset: 0 }]);
+	for (const [source, prefix, tail] of [
+		['12_', '12', '_'],
+		['12__345', '12', '__345'],
+		['12_UL', '12', '_UL'],
+		['12_abc', '12', '_abc'],
+		['12_３', '12', '_３'],
+		['1_234_', '1_234', '_'],
+		['1_234__5', '1_234', '__5']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: prefix, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: prefix.length + token.offset }))]);
+	}
 });
 
 test('grouped integers preserve suffix boundary exclusions', () => {
-    assert.deepEqual(tokenize('1_234ULong'), [
-        { kind: 'number', text: '1_234', offset: 0 },
-        { kind: 'word', text: 'ULong', offset: 5 }
-    ]);
-    assert.deepEqual(tokenize('1_234UL_5'), [
-        { kind: 'number', text: '1_234', offset: 0 },
-        { kind: 'word', text: 'UL_5', offset: 5 }
-    ]);
+	assert.deepEqual(tokenize('1_234ULong'), [
+		{ kind: 'number', text: '1_234', offset: 0 },
+		{ kind: 'word', text: 'ULong', offset: 5 }
+	]);
+	assert.deepEqual(tokenize('1_234UL_5'), [
+		{ kind: 'number', text: '1_234', offset: 0 },
+		{ kind: 'word', text: 'UL_5', offset: 5 }
+	]);
 });
 
 test('decimal separators do not consume whitespace, newlines or comments', () => {
-    assert.deepEqual(tokenize('"😀" -1_000UL\r\n2_\n3_4\'5_6'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '1_000UL', offset: 6 },
-        { kind: 'newline', text: '\r\n', offset: 13 },
-        { kind: 'number', text: '2', offset: 15 },
-        { kind: 'word', text: '_', offset: 16 },
-        { kind: 'newline', text: '\n', offset: 17 },
-        { kind: 'number', text: '3_4', offset: 18 },
-        { kind: 'comment', text: "'5_6", offset: 21 }
-    ]);
-    assert.deepEqual(tokenize('1_ 2'), [
-        { kind: 'number', text: '1', offset: 0 },
-        { kind: 'word', text: '_', offset: 1 },
-        { kind: 'whitespace', text: ' ', offset: 2 },
-        { kind: 'number', text: '2', offset: 3 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -1_000UL\r\n2_\n3_4\'5_6'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '1_000UL', offset: 6 },
+		{ kind: 'newline', text: '\r\n', offset: 13 },
+		{ kind: 'number', text: '2', offset: 15 },
+		{ kind: 'word', text: '_', offset: 16 },
+		{ kind: 'newline', text: '\n', offset: 17 },
+		{ kind: 'number', text: '3_4', offset: 18 },
+		{ kind: 'comment', text: "'5_6", offset: 21 }
+	]);
+	assert.deepEqual(tokenize('1_ 2'), [
+		{ kind: 'number', text: '1', offset: 0 },
+		{ kind: 'word', text: '_', offset: 1 },
+		{ kind: 'whitespace', text: ' ', offset: 2 },
+		{ kind: 'number', text: '2', offset: 3 }
+	]);
 });
 
 test('grouped digits in identifiers, strings and comments remain opaque', () => {
-    for (const [source, kind] of [
-        ['value1_000', 'word'],
-        ['[value1_000]', 'bracketedIdentifier'],
-        ['"1_000"', 'string'],
-        ["' 1_000", 'comment'],
-        ['REM 1_000', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['value1_000', 'word'],
+		['[value1_000]', 'bracketedIdentifier'],
+		['"1_000"', 'string'],
+		["' 1_000", 'comment'],
+		['REM 1_000', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('hexadecimal integers preserve prefixes, casing, zeros and grouping', () => {
-    for (const source of [
-        '&H0',
-        '&h00ff',
-        '&HaBcDeF0123456789',
-        '&H_FF',
-        '&h_00ff_FF',
-        '&H1_2_3',
-        `&H${'ABCDEF'.repeat(1000)}`
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['&H0', '&h00ff', '&HaBcDeF0123456789', '&H_FF', '&h_00ff_FF', '&H1_2_3', `&H${'ABCDEF'.repeat(1000)}`]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('hexadecimal integers include integral suffixes after hex digits', () => {
-    for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
-        const source = `&H_Ff_00${suffix}`;
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
-    // D and F are hexadecimal digits, not decimal floating-point suffixes.
-    assert.deepEqual(tokenize('&H1D &H1F'), [
-        { kind: 'number', text: '&H1D', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'number', text: '&H1F', offset: 5 }
-    ]);
+	for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
+		const source = `&H_Ff_00${suffix}`;
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
+	// D and F are hexadecimal digits, not decimal floating-point suffixes.
+	assert.deepEqual(tokenize('&H1D &H1F'), [
+		{ kind: 'number', text: '&H1D', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'number', text: '&H1F', offset: 5 }
+	]);
 });
 
 test('missing hexadecimal digits retain prefix fallback tokens', () => {
-    for (const tail of ['H', 'h_', 'H__FF', 'HGG', 'H_Ｇ', 'H FF']) {
-        assert.deepEqual(tokenize(`&${tail}`), [
-            { kind: 'other', text: '&', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: token.offset + 1
-            }))
-        ]);
-    }
+	for (const tail of ['H', 'h_', 'H__FF', 'HGG', 'H_Ｇ', 'H FF']) {
+		assert.deepEqual(tokenize(`&${tail}`), [{ kind: 'other', text: '&', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
 });
 
 test('unsupported hex tails preserve the recognized prefix and remaining text', () => {
-    for (const [source, prefix, tail] of [
-        ['&HFFG', '&HFF', 'G'],
-        ['&HFF_', '&HFF', '_'],
-        ['&HFF__00', '&HFF', '__00'],
-        ['&HFF_UL', '&HFF', '_UL'],
-        ['&HFFULong', '&HFF', 'ULong'],
-        ['&HFFSé', '&HFF', 'Sé'],
-        ['&HFFR', '&HFF', 'R']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: prefix, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: prefix.length + token.offset
-            }))
-        ]);
-    }
+	for (const [source, prefix, tail] of [
+		['&HFFG', '&HFF', 'G'],
+		['&HFF_', '&HFF', '_'],
+		['&HFF__00', '&HFF', '__00'],
+		['&HFF_UL', '&HFF', '_UL'],
+		['&HFFULong', '&HFF', 'ULong'],
+		['&HFFSé', '&HFF', 'Sé'],
+		['&HFFR', '&HFF', 'R']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: prefix, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: prefix.length + token.offset }))]);
+	}
 });
 
 test('hexadecimal tokens preserve signs, punctuation and UTF-16 offsets', () => {
-    assert.deepEqual(tokenize('"😀" -&h_FFuL,+&H0'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '&h_FFuL', offset: 6 },
-        { kind: 'other', text: ',', offset: 13 },
-        { kind: 'other', text: '+', offset: 14 },
-        { kind: 'number', text: '&H0', offset: 15 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -&h_FFuL,+&H0'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '&h_FFuL', offset: 6 },
+		{ kind: 'other', text: ',', offset: 13 },
+		{ kind: 'other', text: '+', offset: 14 },
+		{ kind: 'number', text: '&H0', offset: 15 }
+	]);
 });
 
 test('incomplete hex prefixes stop at newlines and comments remain opaque', () => {
-    assert.deepEqual(tokenize("&H\r\n&H_FF' &H12"), [
-        { kind: 'other', text: '&', offset: 0 },
-        { kind: 'word', text: 'H', offset: 1 },
-        { kind: 'newline', text: '\r\n', offset: 2 },
-        { kind: 'number', text: '&H_FF', offset: 4 },
-        { kind: 'comment', text: "' &H12", offset: 9 }
-    ]);
-    for (const [source, kind] of [
-        ['"&H_FF"', 'string'],
-        ["' &H_FF", 'comment'],
-        ['REM &H_FF', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	assert.deepEqual(tokenize("&H\r\n&H_FF' &H12"), [
+		{ kind: 'other', text: '&', offset: 0 },
+		{ kind: 'word', text: 'H', offset: 1 },
+		{ kind: 'newline', text: '\r\n', offset: 2 },
+		{ kind: 'number', text: '&H_FF', offset: 4 },
+		{ kind: 'comment', text: "' &H12", offset: 9 }
+	]);
+	for (const [source, kind] of [
+		['"&H_FF"', 'string'],
+		["' &H_FF", 'comment'],
+		['REM &H_FF', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('hex recognition preserves decimal suffix and spaced ampersand behavior', () => {
-    assert.deepEqual(tokenize('1& &HFF & HFF'), [
-        { kind: 'number', text: '1&', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 2 },
-        { kind: 'number', text: '&HFF', offset: 3 },
-        { kind: 'whitespace', text: ' ', offset: 7 },
-        { kind: 'other', text: '&', offset: 8 },
-        { kind: 'whitespace', text: ' ', offset: 9 },
-        { kind: 'word', text: 'HFF', offset: 10 }
-    ]);
+	assert.deepEqual(tokenize('1& &HFF & HFF'), [
+		{ kind: 'number', text: '1&', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 2 },
+		{ kind: 'number', text: '&HFF', offset: 3 },
+		{ kind: 'whitespace', text: ' ', offset: 7 },
+		{ kind: 'other', text: '&', offset: 8 },
+		{ kind: 'whitespace', text: ' ', offset: 9 },
+		{ kind: 'word', text: 'HFF', offset: 10 }
+	]);
 });
 
 test('binary integers preserve prefix casing, leading zeros and separators', () => {
-    for (const source of [
-        '&B0',
-        '&b1',
-        '&B00101',
-        '&b_0010_1100',
-        '&B1_0_1',
-        `&B${'01'.repeat(3000)}`
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['&B0', '&b1', '&B00101', '&b_0010_1100', '&B1_0_1', `&B${'01'.repeat(3000)}`]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('binary integers include supported integral suffixes', () => {
-    for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
-        const source = `&b_0010_1100${suffix}`;
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
+		const source = `&b_0010_1100${suffix}`;
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('missing binary digits retain prefix fallback tokens', () => {
-    for (const tail of ['B', 'b_', 'B__01', 'B2', 'B_2', 'B_１', 'B 01']) {
-        assert.deepEqual(tokenize(`&${tail}`), [
-            { kind: 'other', text: '&', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: token.offset + 1
-            }))
-        ]);
-    }
+	for (const tail of ['B', 'b_', 'B__01', 'B2', 'B_2', 'B_１', 'B 01']) {
+		assert.deepEqual(tokenize(`&${tail}`), [{ kind: 'other', text: '&', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
 });
 
 test('unsupported binary tails preserve the valid prefix and remaining tokens', () => {
-    for (const [source, prefix, tail] of [
-        ['&B102', '&B10', '2'],
-        ['&B10A', '&B10', 'A'],
-        ['&B10_', '&B10', '_'],
-        ['&B10__01', '&B10', '__01'],
-        ['&B10_UL', '&B10', '_UL'],
-        ['&B10ULong', '&B10', 'ULong'],
-        ['&B10Sé', '&B10', 'Sé'],
-        ['&B10F', '&B10', 'F']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: prefix, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: prefix.length + token.offset
-            }))
-        ]);
-    }
+	for (const [source, prefix, tail] of [
+		['&B102', '&B10', '2'],
+		['&B10A', '&B10', 'A'],
+		['&B10_', '&B10', '_'],
+		['&B10__01', '&B10', '__01'],
+		['&B10_UL', '&B10', '_UL'],
+		['&B10ULong', '&B10', 'ULong'],
+		['&B10Sé', '&B10', 'Sé'],
+		['&B10F', '&B10', 'F']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: prefix, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: prefix.length + token.offset }))]);
+	}
 });
 
 test('binary tokens preserve signs, punctuation and UTF-16 offsets', () => {
-    assert.deepEqual(tokenize('"😀" -&b_10uL,+&B0'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '&b_10uL', offset: 6 },
-        { kind: 'other', text: ',', offset: 13 },
-        { kind: 'other', text: '+', offset: 14 },
-        { kind: 'number', text: '&B0', offset: 15 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -&b_10uL,+&B0'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '&b_10uL', offset: 6 },
+		{ kind: 'other', text: ',', offset: 13 },
+		{ kind: 'other', text: '+', offset: 14 },
+		{ kind: 'number', text: '&B0', offset: 15 }
+	]);
 });
 
 test('binary prefixes recover at newlines and stay opaque in strings/comments', () => {
-    for (const eol of ['\r\n', '\r', '\n']) {
-        assert.deepEqual(tokenize(`&B_${eol}&B1`), [
-            { kind: 'other', text: '&', offset: 0 },
-            { kind: 'word', text: 'B_', offset: 1 },
-            { kind: 'newline', text: eol, offset: 3 },
-            { kind: 'number', text: '&B1', offset: 3 + eol.length }
-        ]);
-    }
-    for (const [source, kind] of [
-        ['"&B_10"', 'string'],
-        ["' &B_10", 'comment'],
-        ['REM &B_10', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const eol of ['\r\n', '\r', '\n']) {
+		assert.deepEqual(tokenize(`&B_${eol}&B1`), [
+			{ kind: 'other', text: '&', offset: 0 },
+			{ kind: 'word', text: 'B_', offset: 1 },
+			{ kind: 'newline', text: eol, offset: 3 },
+			{ kind: 'number', text: '&B1', offset: 3 + eol.length }
+		]);
+	}
+	for (const [source, kind] of [
+		['"&B_10"', 'string'],
+		["' &B_10", 'comment'],
+		['REM &B_10', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('binary, hex and decimal scanning retain their own digit alphabets', () => {
-    assert.deepEqual(tokenize('1& &B10 &HAB & B10'), [
-        { kind: 'number', text: '1&', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 2 },
-        { kind: 'number', text: '&B10', offset: 3 },
-        { kind: 'whitespace', text: ' ', offset: 7 },
-        { kind: 'number', text: '&HAB', offset: 8 },
-        { kind: 'whitespace', text: ' ', offset: 12 },
-        { kind: 'other', text: '&', offset: 13 },
-        { kind: 'whitespace', text: ' ', offset: 14 },
-        { kind: 'word', text: 'B10', offset: 15 }
-    ]);
+	assert.deepEqual(tokenize('1& &B10 &HAB & B10'), [
+		{ kind: 'number', text: '1&', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 2 },
+		{ kind: 'number', text: '&B10', offset: 3 },
+		{ kind: 'whitespace', text: ' ', offset: 7 },
+		{ kind: 'number', text: '&HAB', offset: 8 },
+		{ kind: 'whitespace', text: ' ', offset: 12 },
+		{ kind: 'other', text: '&', offset: 13 },
+		{ kind: 'whitespace', text: ' ', offset: 14 },
+		{ kind: 'word', text: 'B10', offset: 15 }
+	]);
 });
 
 test('octal integers preserve prefix casing, zeros and separators', () => {
-    for (const source of [
-        '&O0',
-        '&o7',
-        '&O01234567',
-        '&o_007_654',
-        '&O1_2_3',
-        `&O${'01234567'.repeat(1000)}`
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['&O0', '&o7', '&O01234567', '&o_007_654', '&O1_2_3', `&O${'01234567'.repeat(1000)}`]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('octal integers include supported integral suffixes', () => {
-    for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
-        const source = `&o_007_654${suffix}`;
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const suffix of ['S', 'i', 'L', 'Us', 'uI', 'ul', '%', '&']) {
+		const source = `&o_007_654${suffix}`;
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('missing octal digits retain prefix fallback tokens', () => {
-    for (const tail of [
-        'O',
-        'o_',
-        'O__07',
-        'O8',
-        'O9',
-        'O_8',
-        'O_７',
-        'O 07'
-    ]) {
-        assert.deepEqual(tokenize(`&${tail}`), [
-            { kind: 'other', text: '&', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: token.offset + 1
-            }))
-        ]);
-    }
+	for (const tail of ['O', 'o_', 'O__07', 'O8', 'O9', 'O_8', 'O_７', 'O 07']) {
+		assert.deepEqual(tokenize(`&${tail}`), [{ kind: 'other', text: '&', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
 });
 
 test('unsupported octal tails preserve the valid prefix and remaining tokens', () => {
-    for (const [source, prefix, tail] of [
-        ['&O078', '&O07', '8'],
-        ['&O079', '&O07', '9'],
-        ['&O07A', '&O07', 'A'],
-        ['&O07_', '&O07', '_'],
-        ['&O07__01', '&O07', '__01'],
-        ['&O07_UL', '&O07', '_UL'],
-        ['&O07ULong', '&O07', 'ULong'],
-        ['&O07Sé', '&O07', 'Sé'],
-        ['&O07F', '&O07', 'F']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: prefix, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: prefix.length + token.offset
-            }))
-        ]);
-    }
+	for (const [source, prefix, tail] of [
+		['&O078', '&O07', '8'],
+		['&O079', '&O07', '9'],
+		['&O07A', '&O07', 'A'],
+		['&O07_', '&O07', '_'],
+		['&O07__01', '&O07', '__01'],
+		['&O07_UL', '&O07', '_UL'],
+		['&O07ULong', '&O07', 'ULong'],
+		['&O07Sé', '&O07', 'Sé'],
+		['&O07F', '&O07', 'F']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: prefix, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: prefix.length + token.offset }))]);
+	}
 });
 
 test('octal tokens preserve signs, punctuation and UTF-16 offsets', () => {
-    assert.deepEqual(tokenize('"😀" -&o_07uL,+&O0'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '&o_07uL', offset: 6 },
-        { kind: 'other', text: ',', offset: 13 },
-        { kind: 'other', text: '+', offset: 14 },
-        { kind: 'number', text: '&O0', offset: 15 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -&o_07uL,+&O0'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '&o_07uL', offset: 6 },
+		{ kind: 'other', text: ',', offset: 13 },
+		{ kind: 'other', text: '+', offset: 14 },
+		{ kind: 'number', text: '&O0', offset: 15 }
+	]);
 });
 
 test('octal prefixes recover at newlines and stay opaque in strings/comments', () => {
-    for (const eol of ['\r\n', '\r', '\n']) {
-        assert.deepEqual(tokenize(`&O_${eol}&O7`), [
-            { kind: 'other', text: '&', offset: 0 },
-            { kind: 'word', text: 'O_', offset: 1 },
-            { kind: 'newline', text: eol, offset: 3 },
-            { kind: 'number', text: '&O7', offset: 3 + eol.length }
-        ]);
-    }
-    for (const [source, kind] of [
-        ['"&O_07"', 'string'],
-        ["' &O_07", 'comment'],
-        ['REM &O_07', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const eol of ['\r\n', '\r', '\n']) {
+		assert.deepEqual(tokenize(`&O_${eol}&O7`), [
+			{ kind: 'other', text: '&', offset: 0 },
+			{ kind: 'word', text: 'O_', offset: 1 },
+			{ kind: 'newline', text: eol, offset: 3 },
+			{ kind: 'number', text: '&O7', offset: 3 + eol.length }
+		]);
+	}
+	for (const [source, kind] of [
+		['"&O_07"', 'string'],
+		["' &O_07", 'comment'],
+		['REM &O_07', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('octal recognition preserves other bases and spaced ampersand behavior', () => {
-    assert.deepEqual(tokenize('1& &O77 &B10 &HAB & O77'), [
-        { kind: 'number', text: '1&', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 2 },
-        { kind: 'number', text: '&O77', offset: 3 },
-        { kind: 'whitespace', text: ' ', offset: 7 },
-        { kind: 'number', text: '&B10', offset: 8 },
-        { kind: 'whitespace', text: ' ', offset: 12 },
-        { kind: 'number', text: '&HAB', offset: 13 },
-        { kind: 'whitespace', text: ' ', offset: 17 },
-        { kind: 'other', text: '&', offset: 18 },
-        { kind: 'whitespace', text: ' ', offset: 19 },
-        { kind: 'word', text: 'O77', offset: 20 }
-    ]);
+	assert.deepEqual(tokenize('1& &O77 &B10 &HAB & O77'), [
+		{ kind: 'number', text: '1&', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 2 },
+		{ kind: 'number', text: '&O77', offset: 3 },
+		{ kind: 'whitespace', text: ' ', offset: 7 },
+		{ kind: 'number', text: '&B10', offset: 8 },
+		{ kind: 'whitespace', text: ' ', offset: 12 },
+		{ kind: 'number', text: '&HAB', offset: 13 },
+		{ kind: 'whitespace', text: ' ', offset: 17 },
+		{ kind: 'other', text: '&', offset: 18 },
+		{ kind: 'whitespace', text: ' ', offset: 19 },
+		{ kind: 'word', text: 'O77', offset: 20 }
+	]);
 });
 
 test('decimal fractions preserve spelling, zeros and single separators', () => {
-    for (const source of [
-        '0.0',
-        '12.5',
-        '.5',
-        '.00_50',
-        '001_234.50_00',
-        '1.23456789012345678901234567890',
-        `1.${'123_'.repeat(1000)}456`
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['0.0', '12.5', '.5', '.00_50', '001_234.50_00', '1.23456789012345678901234567890', `1.${'123_'.repeat(1000)}456`]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('fractional tokens preserve signs, punctuation and UTF-16 offsets', () => {
-    assert.deepEqual(tokenize('"😀" -12.50,+.25'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '12.50', offset: 6 },
-        { kind: 'other', text: ',', offset: 11 },
-        { kind: 'other', text: '+', offset: 12 },
-        { kind: 'number', text: '.25', offset: 13 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -12.50,+.25'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '12.50', offset: 6 },
+		{ kind: 'other', text: ',', offset: 11 },
+		{ kind: 'other', text: '+', offset: 12 },
+		{ kind: 'number', text: '.25', offset: 13 }
+	]);
 });
 
 test('trailing dots and member access retain their existing boundaries', () => {
-    assert.deepEqual(tokenize('12.ToString()'), [
-        { kind: 'number', text: '12', offset: 0 },
-        { kind: 'other', text: '.', offset: 2 },
-        { kind: 'word', text: 'ToString', offset: 3 },
-        { kind: 'other', text: '(', offset: 11 },
-        { kind: 'other', text: ')', offset: 12 }
-    ]);
-    for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '_5', '５']) {
-        assert.deepEqual(tokenize(`12.${tail}`), [
-            { kind: 'number', text: '12', offset: 0 },
-            { kind: 'other', text: '.', offset: 2 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: token.offset + 3
-            }))
-        ]);
-    }
+	assert.deepEqual(tokenize('12.ToString()'), [
+		{ kind: 'number', text: '12', offset: 0 },
+		{ kind: 'other', text: '.', offset: 2 },
+		{ kind: 'word', text: 'ToString', offset: 3 },
+		{ kind: 'other', text: '(', offset: 11 },
+		{ kind: 'other', text: ')', offset: 12 }
+	]);
+	for (const tail of ['', ' ', '\t', '\r\n', '\r', '\n', '_5', '５']) {
+		assert.deepEqual(tokenize(`12.${tail}`), [
+			{ kind: 'number', text: '12', offset: 0 },
+			{ kind: 'other', text: '.', offset: 2 },
+			...tokenize(tail).map((token) => ({ ...token, offset: token.offset + 3 }))
+		]);
+	}
 });
 
 test('fractions leave integral suffixes as separate components', () => {
-    for (const tail of ['S', 'I', 'L', 'US', 'UI', 'UL', '%', '&']) {
-        assert.deepEqual(tokenize(`1.25${tail}`), [
-            { kind: 'number', text: '1.25', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: token.offset + 4
-            }))
-        ]);
-    }
+	for (const tail of ['S', 'I', 'L', 'US', 'UI', 'UL', '%', '&']) {
+		assert.deepEqual(tokenize(`1.25${tail}`), [{ kind: 'number', text: '1.25', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + 4 }))]);
+	}
 });
 
 test('unsupported fractional separators retain the supported prefix', () => {
-    for (const [source, prefix, tail] of [
-        ['1.25_', '1.25', '_'],
-        ['1.25__00', '1.25', '__00'],
-        ['1.25_UL', '1.25', '_UL'],
-        ['.25_５', '.25', '_５']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: prefix, offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: token.offset + prefix.length
-            }))
-        ]);
-    }
+	for (const [source, prefix, tail] of [
+		['1.25_', '1.25', '_'],
+		['1.25__00', '1.25', '__00'],
+		['1.25_UL', '1.25', '_UL'],
+		['.25_５', '.25', '_５']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: prefix, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length }))]);
+	}
 });
 
 test('fractional recognition preserves integer suffixes and base-prefixed tokens', () => {
-    for (const prefix of ['12UL', '&HFF', '&B10', '&O77']) {
-        assert.deepEqual(tokenize(`${prefix}.5`), [
-            { kind: 'number', text: prefix, offset: 0 },
-            { kind: 'number', text: '.5', offset: prefix.length }
-        ]);
-    }
+	for (const prefix of ['12UL', '&HFF', '&B10', '&O77']) {
+		assert.deepEqual(tokenize(`${prefix}.5`), [
+			{ kind: 'number', text: prefix, offset: 0 },
+			{ kind: 'number', text: '.5', offset: prefix.length }
+		]);
+	}
 });
 
 test('fractional tokens stop before line endings and comments remain opaque', () => {
-    for (const eol of ['\r\n', '\r', '\n']) {
-        assert.deepEqual(tokenize(`1.25${eol}.5`), [
-            { kind: 'number', text: '1.25', offset: 0 },
-            { kind: 'newline', text: eol, offset: 4 },
-            { kind: 'number', text: '.5', offset: 4 + eol.length }
-        ]);
-    }
-    for (const [source, kind] of [
-        ['"1.25"', 'string'],
-        ["' .25", 'comment'],
-        ['REM 1.25', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const eol of ['\r\n', '\r', '\n']) {
+		assert.deepEqual(tokenize(`1.25${eol}.5`), [
+			{ kind: 'number', text: '1.25', offset: 0 },
+			{ kind: 'newline', text: eol, offset: 4 },
+			{ kind: 'number', text: '.5', offset: 4 + eol.length }
+		]);
+	}
+	for (const [source, kind] of [
+		['"1.25"', 'string'],
+		["' .25", 'comment'],
+		['REM 1.25', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
 
 test('floating-point suffixes preserve decimal forms and casing', () => {
-    for (const mantissa of [
-        '00042',
-        '1_234',
-        '001.250_0',
-        '.5',
-        '1e3',
-        '.5E-0_2',
-        '123456789012345678901234567890.0000000000000000001E+999'
-    ]) {
-        for (const suffix of ['D', 'd', 'F', 'f', 'R', 'r', '@', '!', '#']) {
-            const source = mantissa + suffix;
-            assert.deepEqual(tokenize(source), [
-                { kind: 'number', text: source, offset: 0 }
-            ]);
-        }
-    }
+	for (const mantissa of ['00042', '1_234', '001.250_0', '.5', '1e3', '.5E-0_2', '123456789012345678901234567890.0000000000000000001E+999']) {
+		for (const suffix of ['D', 'd', 'F', 'f', 'R', 'r', '@', '!', '#']) {
+			const source = mantissa + suffix;
+			assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+		}
+	}
 });
 
 test('floating-point suffixes use supported punctuation and whitespace boundaries', () => {
-    for (const suffix of ['D', 'F', 'R', '@', '!', '#']) {
-        for (const boundary of [
-            ' ',
-            '\t',
-            '\r',
-            '\n',
-            '\r\n',
-            '(',
-            ')',
-            ',',
-            '.',
-            ':',
-            '+',
-            '-',
-            '*',
-            '/',
-            '\\',
-            '^',
-            '=',
-            '<',
-            '>',
-            "'comment",
-            '"text"'
-        ]) {
-            const number = `1.25e-2${suffix}`;
-            assert.deepEqual(tokenize(number + boundary), [
-                { kind: 'number', text: number, offset: 0 },
-                ...tokenize(boundary).map((token) => ({
-                    ...token,
-                    offset: number.length + token.offset
-                }))
-            ]);
-        }
-    }
+	for (const suffix of ['D', 'F', 'R', '@', '!', '#']) {
+		for (const boundary of [' ', '\t', '\r', '\n', '\r\n', '(', ')', ',', '.', ':', '+', '-', '*', '/', '\\', '^', '=', '<', '>', "'comment", '"text"']) {
+			const number = `1.25e-2${suffix}`;
+			assert.deepEqual(tokenize(number + boundary), [{ kind: 'number', text: number, offset: 0 }, ...tokenize(boundary).map((token) => ({ ...token, offset: number.length + token.offset }))]);
+		}
+	}
 });
 
 test('floating-point suffix prefixes retain unsupported tails separately', () => {
-    for (const mantissa of ['42', '1.25', '.5E+2']) {
-        for (const tail of [
-            'FD',
-            'RR',
-            'Double',
-            'F2',
-            'D_name',
-            'Fé',
-            'R\u0301',
-            'D１',
-            '@D',
-            '!member',
-            '##',
-            '#?',
-            'D$',
-            '_F',
-            '__2F'
-        ]) {
-            assert.deepEqual(tokenize(mantissa + tail), [
-                { kind: 'number', text: mantissa, offset: 0 },
-                ...tokenize(tail).map((token) => ({
-                    ...token,
-                    offset: mantissa.length + token.offset
-                }))
-            ]);
-        }
-    }
+	for (const mantissa of ['42', '1.25', '.5E+2']) {
+		for (const tail of ['FD', 'RR', 'Double', 'F2', 'D_name', 'Fé', 'R\u0301', 'D１', '@D', '!member', '##', '#?', 'D$', '_F', '__2F']) {
+			assert.deepEqual(tokenize(mantissa + tail), [{ kind: 'number', text: mantissa, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: mantissa.length + token.offset }))]);
+		}
+	}
 });
 
 test('floating-point suffixes do not attach to base-prefixed numbers', () => {
-    for (const prefix of ['&B10', '&O07', '&H10']) {
-        for (const suffix of ['R', 'r', '@', '!', '#']) {
-            assert.deepEqual(tokenize(prefix + suffix), [
-                { kind: 'number', text: prefix, offset: 0 },
-                ...tokenize(suffix).map((token) => ({
-                    ...token,
-                    offset: prefix.length + token.offset
-                }))
-            ]);
-        }
-    }
-    for (const source of ['&H10D', '&H10F']) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
-    for (const source of ['&B10D', '&B10F', '&O07D', '&O07F']) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source.slice(0, -1), offset: 0 },
-            { kind: 'word', text: source.slice(-1), offset: source.length - 1 }
-        ]);
-    }
+	for (const prefix of ['&B10', '&O07', '&H10']) {
+		for (const suffix of ['R', 'r', '@', '!', '#']) {
+			assert.deepEqual(tokenize(prefix + suffix), [{ kind: 'number', text: prefix, offset: 0 }, ...tokenize(suffix).map((token) => ({ ...token, offset: prefix.length + token.offset }))]);
+		}
+	}
+	for (const source of ['&H10D', '&H10F']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
+	for (const source of ['&B10D', '&B10F', '&O07D', '&O07F']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'number', text: source.slice(0, -1), offset: 0 },
+			{ kind: 'word', text: source.slice(-1), offset: source.length - 1 }
+		]);
+	}
 });
 
 test('floating-point suffixes preserve signs, UTF-16 offsets and newline recovery', () => {
-    assert.deepEqual(tokenize('"😀" -1.25e-2f\r\n+.5@'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '1.25e-2f', offset: 6 },
-        { kind: 'newline', text: '\r\n', offset: 14 },
-        { kind: 'other', text: '+', offset: 16 },
-        { kind: 'number', text: '.5@', offset: 17 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -1.25e-2f\r\n+.5@'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '1.25e-2f', offset: 6 },
+		{ kind: 'newline', text: '\r\n', offset: 14 },
+		{ kind: 'other', text: '+', offset: 16 },
+		{ kind: 'number', text: '.5@', offset: 17 }
+	]);
 });
 
 test('floating-point suffix-like text stays opaque or separated by whitespace', () => {
-    assert.deepEqual(tokenize('n42F [x42D] "42#" REM .5!'), [
-        { kind: 'word', text: 'n42F', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'bracketedIdentifier', text: '[x42D]', offset: 5 },
-        { kind: 'whitespace', text: ' ', offset: 11 },
-        { kind: 'string', text: '"42#"', offset: 12 },
-        { kind: 'whitespace', text: ' ', offset: 17 },
-        { kind: 'comment', text: 'REM .5!', offset: 18 }
-    ]);
-    assert.deepEqual(tokenize('42 F'), [
-        { kind: 'number', text: '42', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 2 },
-        { kind: 'word', text: 'F', offset: 3 }
-    ]);
+	assert.deepEqual(tokenize('n42F [x42D] "42#" REM .5!'), [
+		{ kind: 'word', text: 'n42F', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'bracketedIdentifier', text: '[x42D]', offset: 5 },
+		{ kind: 'whitespace', text: ' ', offset: 11 },
+		{ kind: 'string', text: '"42#"', offset: 12 },
+		{ kind: 'whitespace', text: ' ', offset: 17 },
+		{ kind: 'comment', text: 'REM .5!', offset: 18 }
+	]);
+	assert.deepEqual(tokenize('42 F'), [
+		{ kind: 'number', text: '42', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 2 },
+		{ kind: 'word', text: 'F', offset: 3 }
+	]);
 });
 
 test('decimal exponents preserve spelling, signs, zeros and digit separators', () => {
-    for (const source of [
-        '1E3',
-        '001e0003',
-        '1.25e-2',
-        '.5E+1',
-        '1_234.50_00e-0_2',
-        '1e1_000',
-        `1E${'123_'.repeat(1000)}456`
-    ]) {
-        assert.deepEqual(tokenize(source), [
-            { kind: 'number', text: source, offset: 0 }
-        ]);
-    }
+	for (const source of ['1E3', '001e0003', '1.25e-2', '.5E+1', '1_234.50_00e-0_2', '1e1_000', `1E${'123_'.repeat(1000)}456`]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'number', text: source, offset: 0 }]);
+	}
 });
 
 test('incomplete exponents retain the mantissa and fallback tokens', () => {
-    for (const mantissa of ['1', '1.25', '.5']) {
-        for (const tail of [
-            'E',
-            'e+',
-            'E-',
-            'E_2',
-            'e+_2',
-            'E--2',
-            'E 2',
-            'E２'
-        ]) {
-            assert.deepEqual(tokenize(`${mantissa}${tail}`), [
-                { kind: 'number', text: mantissa, offset: 0 },
-                ...tokenize(tail).map((token) => ({
-                    ...token,
-                    offset: mantissa.length + token.offset
-                }))
-            ]);
-        }
-    }
+	for (const mantissa of ['1', '1.25', '.5']) {
+		for (const tail of ['E', 'e+', 'E-', 'E_2', 'e+_2', 'E--2', 'E 2', 'E２']) {
+			assert.deepEqual(tokenize(`${mantissa}${tail}`), [{ kind: 'number', text: mantissa, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: mantissa.length + token.offset }))]);
+		}
+	}
 });
 
 test('exponent tokens leave unsupported tails and suffixes separate', () => {
-    for (const tail of [
-        '_',
-        '__2',
-        '_F',
-        'E3',
-        'S',
-        'I',
-        'L',
-        'US',
-        'UI',
-        'UL',
-        '%',
-        '&'
-    ]) {
-        assert.deepEqual(tokenize(`1e2${tail}`), [
-            { kind: 'number', text: '1e2', offset: 0 },
-            ...tokenize(tail).map((token) => ({
-                ...token,
-                offset: 3 + token.offset
-            }))
-        ]);
-    }
+	for (const tail of ['_', '__2', '_F', 'E3', 'S', 'I', 'L', 'US', 'UI', 'UL', '%', '&']) {
+		assert.deepEqual(tokenize(`1e2${tail}`), [{ kind: 'number', text: '1e2', offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: 3 + token.offset }))]);
+	}
 });
 
 test('exponent signs stay inside numbers while expression signs stay separate', () => {
-    assert.deepEqual(tokenize('"😀" -1.25e-02,+.5E+1'), [
-        { kind: 'string', text: '"😀"', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 4 },
-        { kind: 'other', text: '-', offset: 5 },
-        { kind: 'number', text: '1.25e-02', offset: 6 },
-        { kind: 'other', text: ',', offset: 14 },
-        { kind: 'other', text: '+', offset: 15 },
-        { kind: 'number', text: '.5E+1', offset: 16 }
-    ]);
+	assert.deepEqual(tokenize('"😀" -1.25e-02,+.5E+1'), [
+		{ kind: 'string', text: '"😀"', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '1.25e-02', offset: 6 },
+		{ kind: 'other', text: ',', offset: 14 },
+		{ kind: 'other', text: '+', offset: 15 },
+		{ kind: 'number', text: '.5E+1', offset: 16 }
+	]);
 });
 
 test('exponent scanning respects base-prefixed integers and member access', () => {
-    assert.deepEqual(tokenize('&H1E3 &B1E3 &O7E3'), [
-        { kind: 'number', text: '&H1E3', offset: 0 },
-        { kind: 'whitespace', text: ' ', offset: 5 },
-        { kind: 'number', text: '&B1', offset: 6 },
-        { kind: 'word', text: 'E3', offset: 9 },
-        { kind: 'whitespace', text: ' ', offset: 11 },
-        { kind: 'number', text: '&O7', offset: 12 },
-        { kind: 'word', text: 'E3', offset: 15 }
-    ]);
-    assert.deepEqual(tokenize('1.E3'), [
-        { kind: 'number', text: '1', offset: 0 },
-        { kind: 'other', text: '.', offset: 1 },
-        { kind: 'word', text: 'E3', offset: 2 }
-    ]);
+	assert.deepEqual(tokenize('&H1E3 &B1E3 &O7E3'), [
+		{ kind: 'number', text: '&H1E3', offset: 0 },
+		{ kind: 'whitespace', text: ' ', offset: 5 },
+		{ kind: 'number', text: '&B1', offset: 6 },
+		{ kind: 'word', text: 'E3', offset: 9 },
+		{ kind: 'whitespace', text: ' ', offset: 11 },
+		{ kind: 'number', text: '&O7', offset: 12 },
+		{ kind: 'word', text: 'E3', offset: 15 }
+	]);
+	assert.deepEqual(tokenize('1.E3'), [
+		{ kind: 'number', text: '1', offset: 0 },
+		{ kind: 'other', text: '.', offset: 1 },
+		{ kind: 'word', text: 'E3', offset: 2 }
+	]);
 });
 
 test('exponent scanning stops before line endings without consuming incomplete signs', () => {
-    for (const eol of ['\r\n', '\r', '\n']) {
-        assert.deepEqual(tokenize(`1e+${eol}2E3`), [
-            { kind: 'number', text: '1', offset: 0 },
-            { kind: 'word', text: 'e', offset: 1 },
-            { kind: 'other', text: '+', offset: 2 },
-            { kind: 'newline', text: eol, offset: 3 },
-            { kind: 'number', text: '2E3', offset: 3 + eol.length }
-        ]);
-    }
+	for (const eol of ['\r\n', '\r', '\n']) {
+		assert.deepEqual(tokenize(`1e+${eol}2E3`), [
+			{ kind: 'number', text: '1', offset: 0 },
+			{ kind: 'word', text: 'e', offset: 1 },
+			{ kind: 'other', text: '+', offset: 2 },
+			{ kind: 'newline', text: eol, offset: 3 },
+			{ kind: 'number', text: '2E3', offset: 3 + eol.length }
+		]);
+	}
 });
 
 test('exponent text in identifiers, strings and comments remains opaque', () => {
-    for (const [source, kind] of [
-        ['value1E3', 'word'],
-        ['[value1E3]', 'bracketedIdentifier'],
-        ['"1.25e-2"', 'string'],
-        ["' .5E+1", 'comment'],
-        ['REM 1E3', 'comment']
-    ] as const) {
-        assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
-    }
+	for (const [source, kind] of [
+		['value1E3', 'word'],
+		['[value1E3]', 'bracketedIdentifier'],
+		['"1.25e-2"', 'string'],
+		["' .5E+1", 'comment'],
+		['REM 1E3', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
 });
