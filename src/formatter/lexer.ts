@@ -6,6 +6,7 @@ export type TokenKind =
 	| 'newline'
 	| 'lineContinuation'
 	| 'string'
+	| 'interpolatedString'
 	| 'character'
 	| 'date'
 	| 'directive'
@@ -47,6 +48,29 @@ export function tokenize(source: string): Token[] {
 		} else if (singleQuote.test(ch)) {
 			kind = 'comment';
 			while (index < source.length && !lineTerminator.test(source.charAt(index))) index++;
+		} else if (ch === '$' && source.charAt(index + 1) === '"') {
+			// Commit only to complete text-only interpolation. On failure,
+			// consume just '$' so ordinary string/fallback recovery is retained.
+			kind = 'other';
+			index++;
+			let end = index + 1;
+			while (end < source.length && !lineTerminator.test(source.charAt(end))) {
+				const character = source.charAt(end);
+				if (doubleQuote.test(character)) {
+					if (character !== '"') break;
+					end++;
+					if (!doubleQuote.test(source.charAt(end))) {
+						kind = 'interpolatedString';
+						index = end;
+						break;
+					}
+					if (source.charAt(end) !== '"') break;
+					end++;
+				} else if (character === '{' || character === '}') {
+					if (source.charAt(end + 1) !== character) break;
+					end += 2;
+				} else end++;
+			}
 		} else if (doubleQuote.test(ch)) {
 			kind = 'string';
 			let closed = false;

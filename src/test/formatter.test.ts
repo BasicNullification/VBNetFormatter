@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'text-only interpolated strings and unsupported holes', source: '\uFEFFDim s = $"😀 {{name}} ""text"""\r\nDim t = $""\u2028Dim x = $"{name}"\nDim y = $"open\r' },
 	{ name: 'exclamation type characters before decimal digits', source: '\uFEFFcafé!001_000UL\r\n\u{10400}!\u{1D7CE}\u2028obj!名\nREM!12.5F\u2019😀 _\rname!1e+\n' },
 	{ name: 'bounded identifier type characters', source: '\uFEFFDim café$ = "😀"\r\nFunction F%(x&, y@, z!, d#)\u2028REM$ = 42%\nobj!名 = [x]$\r _%\n' },
 	{ name: 'initial BOM before REM with mixed line endings', source: '\uFEFFReM\u2003😀 "text" [名] : _\r\nREM\u2028Dim x = 42UL\n\uFEFFREM fallback\r' },
@@ -2214,6 +2215,96 @@ test('identifier type characters conservatively exclude joined and unsupported b
 				suffix + tail
 			);
 		}
+	}
+});
+
+test('text-only interpolated strings preserve empty and Unicode text', () => {
+	for (const text of ['', 'hello', 'café 😀 e\u0301 日本語', "REM ' #Region [名] _ : , $", '\uFEFF\u200B\t\u00A0', '\v\f\u0085', '\uD800\uDC00\uD800']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('text-only interpolated strings retain doubled braces and quotes without decoding', () => {
+	for (const text of ['{{', '}}', '{{}}', '{{name}}', '{{{{}}}}', 'a{{b}}c', '""', 'say ""hello""', '{{""}}', '}} : , {{']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('interpolation holes and unmatched braces retain dollar plus ordinary fallback', () => {
+	for (const source of ['$"{name}"', '$"{x,10:N2}"', '$"{}"', '$"{"', '$"}"', '$"{{{"', '$"}}}"', '$"{{{name}}}"', '$"text {If(ok, "yes", "no")}"', '$"{{text} end"']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('incomplete text-only interpolated strings recover at EOF and every physical newline', () => {
+	for (const source of ['$"', '$"text', '$"{{', '$"""', '$"text""']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			assert.deepEqual(tokenize(source + newline + '#Const x = 1'), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize('#Const x = 1').map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('text-only interpolation preserves exact UTF-16 offsets and adjacent tokens', () => {
+	assert.deepEqual(tokenize('\uFEFF"😀" + $"é{{}}"c\u2019x\r\n$""'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'string', text: '"😀"', offset: 1 },
+		{ kind: 'whitespace', text: ' ', offset: 5 },
+		{ kind: 'other', text: '+', offset: 6 },
+		{ kind: 'whitespace', text: ' ', offset: 7 },
+		{ kind: 'interpolatedString', text: '$"é{{}}"', offset: 8 },
+		{ kind: 'word', text: 'c', offset: 16 },
+		{ kind: 'comment', text: '\u2019x', offset: 17 },
+		{ kind: 'newline', text: '\r\n', offset: 19 },
+		{ kind: 'interpolatedString', text: '$""', offset: 21 }
+	]);
+});
+
+test('text-only interpolation excludes separated prefixes and Unicode quote delimiters', () => {
+	for (const source of ['$ "text"', '$\t"text"', '$\u00A0"text"', '$\u201Ctext\u201D', '$\u201Dtext"', '$"text\u201D', '$"a\u201Cb"', '$"a"\u201Db"']) {
+		assert.ok(
+			tokenize(source).every((token) => token.kind !== 'interpolatedString'),
+			source
+		);
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('text-only interpolation leaves opaque contents and attached type characters intact', () => {
+	for (const [source, kind] of [
+		['"$""text"""', 'string'],
+		['\'$"text"', 'comment'],
+		['REM $"{{}}"', 'comment'],
+		['\u2019$"text"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"text"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"text"', offset: 5 }
+	]);
+});
+
+test('complete text-only interpolation leaves physical newline and continuation tokens separate', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('$"_" _' + newline + 'REM x'), [
+			{ kind: 'interpolatedString', text: '$"_"', offset: 0 },
+			{ kind: 'whitespace', text: ' ', offset: 4 },
+			{ kind: 'lineContinuation', text: '_', offset: 5 },
+			{ kind: 'newline', text: newline, offset: 6 },
+			{ kind: 'comment', text: 'REM x', offset: 6 + newline.length }
+		]);
 	}
 });
 
