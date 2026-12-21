@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'exclamation type characters before decimal digits', source: '\uFEFFcafé!001_000UL\r\n\u{10400}!\u{1D7CE}\u2028obj!名\nREM!12.5F\u2019😀 _\rname!1e+\n' },
 	{ name: 'bounded identifier type characters', source: '\uFEFFDim café$ = "😀"\r\nFunction F%(x&, y@, z!, d#)\u2028REM$ = 42%\nobj!名 = [x]$\r _%\n' },
 	{ name: 'initial BOM before REM with mixed line endings', source: '\uFEFFReM\u2003😀 "text" [名] : _\r\nREM\u2028Dim x = 42UL\n\uFEFFREM fallback\r' },
 	{ name: 'initial BOM before directive headers', source: '\uFEFF\t\u2003#Region "😀"\r\n#Const café = 42UL\u2028#End Region\n\uFEFF#If x Then\r' },
@@ -2207,12 +2208,96 @@ test('identifier type characters exclude detached suffixes and lone connectors',
 
 test('identifier type characters conservatively exclude joined and unsupported boundaries', () => {
 	for (const suffix of ['%', '&', '@', '!', '#', '$']) {
-		for (const tail of ['name', 'é', '\u{10400}', '_name', '1', '\u0301', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '[name]', ']', '{', '}', '%', '&', '@', '!', '#', '$']) {
+		for (const tail of ['name', 'é', '\u{10400}', '_name', '\u0301', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '[name]', ']', '{', '}', '%', '&', '@', '!', '#', '$']) {
 			assert.ok(
 				tokenize('name' + suffix + tail).every((token) => token.kind !== 'typeCharacter'),
 				suffix + tail
 			);
 		}
+	}
+});
+
+test('exclamation type characters precede ASCII digits without changing numeric scanning', () => {
+	for (const tail of ['0', '001', '9_000UL', '12.50e-02F', '1e+', '1_', '1_name', '1:REM text', '1\u2019comment']) {
+		assert.deepEqual(tokenize('value!' + tail), [
+			{ kind: 'word', text: 'value', offset: 0 },
+			{ kind: 'typeCharacter', text: '!', offset: 5 },
+			...tokenize(tail).map((token) => ({ ...token, offset: token.offset + 6 }))
+		]);
+	}
+});
+
+test('exclamation type characters recognize Unicode decimal digits with UTF-16 offsets', () => {
+	for (const digit of ['0', '9', '０', '２', '\u0660', '\u06F9', '\u0966', '\u{1D7CE}', '\u{1E950}']) {
+		assert.deepEqual(tokenize('"😀" \u{10400}!' + digit + ' x'), [
+			{ kind: 'string', text: '"😀"', offset: 0 },
+			{ kind: 'whitespace', text: ' ', offset: 4 },
+			{ kind: 'word', text: '\u{10400}', offset: 5 },
+			{ kind: 'typeCharacter', text: '!', offset: 7 },
+			...tokenize(digit).map((token) => ({ ...token, offset: token.offset + 8 })),
+			{ kind: 'whitespace', text: ' ', offset: 8 + digit.length },
+			{ kind: 'word', text: 'x', offset: 9 + digit.length }
+		]);
+	}
+});
+
+test('exclamation numeric adjacency preserves Unicode member starts and other suffix limits', () => {
+	for (const member of ['Name1', 'é２', '日本語', '\u{10400}0', '\u21600', '_1', '‿２', '[1]', '[Name]']) {
+		assert.deepEqual(tokenize('obj!' + member).slice(0, 2), [
+			{ kind: 'word', text: 'obj', offset: 0 },
+			{ kind: 'other', text: '!', offset: 3 }
+		]);
+	}
+	for (const suffix of ['%', '&', '@', '#', '$']) {
+		for (const digit of ['1', '２', '\u{1D7CE}']) {
+			assert.deepEqual(tokenize('name' + suffix + digit).slice(0, 2), [
+				{ kind: 'word', text: 'name', offset: 0 },
+				{ kind: 'other', text: suffix, offset: 4 }
+			]);
+		}
+	}
+});
+
+test('exclamation numeric adjacency retains attachment and opaque-context exclusions', () => {
+	for (const source of ['!1', '_!1', '‿!1', '[name]!1', 'name !1', 'name\u2003!1', '42!1', '"a"c !1', '"name!1"', '\u201Cname!２\u201D', "'name!1", 'REM name!1']) {
+		assert.ok(
+			tokenize(source).every((token) => token.kind !== 'typeCharacter'),
+			source
+		);
+	}
+	assert.deepEqual(tokenize('REM!1'), [
+		{ kind: 'word', text: 'REM', offset: 0 },
+		{ kind: 'typeCharacter', text: '!', offset: 3 },
+		{ kind: 'number', text: '1', offset: 4 }
+	]);
+	// An unsupported character-literal boundary leaves c as a normal word.
+	assert.deepEqual(tokenize('"a"c!1'), [
+		{ kind: 'string', text: '"a"', offset: 0 },
+		{ kind: 'word', text: 'c', offset: 3 },
+		{ kind: 'typeCharacter', text: '!', offset: 4 },
+		{ kind: 'number', text: '1', offset: 5 }
+	]);
+});
+
+test('exclamation numeric adjacency recovers comments and directives at physical newlines', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('n!42UL\u2019😀 _' + newline + '#Const x = 1'), [
+			{ kind: 'word', text: 'n', offset: 0 },
+			{ kind: 'typeCharacter', text: '!', offset: 1 },
+			{ kind: 'number', text: '42UL', offset: 2 },
+			{ kind: 'comment', text: '\u2019😀 _', offset: 6 },
+			{ kind: 'newline', text: newline, offset: 11 },
+			...tokenize('#Const x = 1').map((token) => ({ ...token, offset: token.offset + 11 + newline.length }))
+		]);
+	}
+});
+
+test('exclamation numeric adjacency does not widen unsupported nondigit boundaries', () => {
+	for (const tail of ['²', '\u0301', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '\uD835', '😀', '!', '$', '#', '%', '&', '@', ']', '{', '}']) {
+		assert.deepEqual(tokenize('name!' + tail).slice(0, 2), [
+			{ kind: 'word', text: 'name', offset: 0 },
+			{ kind: 'other', text: '!', offset: 4 }
+		]);
 	}
 });
 

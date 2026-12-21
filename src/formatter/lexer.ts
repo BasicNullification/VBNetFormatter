@@ -345,7 +345,10 @@ export function tokenize(source: string): Token[] {
 				lineTerminator.test(afterSuffix) ||
 				singleQuote.test(afterSuffix) ||
 				doubleQuote.test(afterSuffix) ||
-				/[(),.:+\-*/\\^=<>]/.test(afterSuffix)
+				/[(),.:+\-*/\\^=<>]/.test(afterSuffix) ||
+				// Decimal digits cannot start a member name. Inspect a complete
+				// code point without changing the following numeric/fallback scan.
+				(source.charAt(index) === '!' && /^\p{Nd}/u.test(source.slice(index + 1, index + 3)))
 			) {
 				tokens.push({ kind: 'typeCharacter', text: source.charAt(index), offset: index });
 				index++;
