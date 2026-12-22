@@ -1,0 +1,28 @@
+{
+  "printWidth": 200,
+  "singleQuote": true,
+  "tabWidth": 4,
+  "trailingComma": "none",
+  "useTabs": true,
+  "overrides": [
+    {
+      "files": "*.md",
+      "options": {
+        "proseWrap": "never"
+      }
+    },
+    {
+      "files": ["*.json", "*.html", "*.xaml", "*.xml", "*.prettierrc"],
+      "options": {
+        "tabWidth": 2,
+        "useTabs": false
+      }
+    },
+    {
+      "files": "*.test.ts",
+      "options": {
+        "objectWrap": "collapse"
+      }
+    }
+  ]
+}
