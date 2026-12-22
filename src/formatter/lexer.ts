@@ -71,7 +71,7 @@ export function tokenize(source: string): Token[] {
 					else if (character === '{') {
 						end++;
 						while (whitespace.test(source.charAt(end))) end++;
-						// Scan one or more names separated by dots, without resolving them.
+						// Scan names separated by dots or dictionary access, without resolving them.
 						while (true) {
 							const bracketed = source.charAt(end) === '[';
 							if (bracketed) end++;
@@ -89,9 +89,11 @@ export function tokenize(source: string): Token[] {
 								end++;
 							}
 							while (whitespace.test(source.charAt(end))) end++;
-							if (source.charAt(end) !== '.') break;
+							const separator = source.charAt(end);
+							if (separator !== '.' && separator !== '!') break;
 							end++;
-							while (whitespace.test(source.charAt(end))) end++;
+							// An immediate name disambiguates '!' from a type character.
+							if (separator === '.') while (whitespace.test(source.charAt(end))) end++;
 						}
 						if (source.charAt(end) !== '}') break;
 						end++;

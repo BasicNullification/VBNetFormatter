@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'dictionary interpolation holes and incomplete access', source: '\uFEFFDim s = $"😀 {row![\u{10400}２].City} { café\u2003!名 }"\r\nDim x = $"{row! Name}"\u2028Dim y = $"{row!\n' },
 	{
 		name: 'dotted interpolation holes and incomplete chains',
 		source: '\uFEFFDim s = $"😀 {customer.[Address].City} { [\u{10400}２]\u2003.\tcafé }"\r\nDim x = $"{obj..Name}"\u2028Dim y = $"{obj.\n'
@@ -2387,7 +2388,7 @@ test('simple interpolation holes reject invalid names and unsupported expression
 		'name$',
 		'name!',
 		'obj..Name',
-		'obj!Name',
+		'obj!!Name',
 		'F()',
 		'(name)',
 		'a+b',
@@ -2651,9 +2652,9 @@ test('malformed dotted holes and unsupported expressions retain whole-candidate 
 		'obj$.Name',
 		'obj.Name()',
 		'obj.Name(Of T)',
-		'obj!Name',
+		'obj!!Name',
 		'obj?.Name',
-		'obj.Name!Value',
+		'obj.Name! Value',
 		'obj.Name + 1',
 		'obj.Name,10',
 		'obj.Name:N2',
@@ -2711,6 +2712,168 @@ test('dotted interpolation preserves exact UTF-16 offsets and opaque contents', 
 
 test('long dotted interpolation chains scan without recursive parsing', () => {
 	const source = '$"{' + Array(2000).fill('[名]').join('.') + '}"';
+	assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+});
+
+test('dictionary interpolation holes preserve plain, bracketed and Unicode names', () => {
+	for (const chain of [
+		'row!Name',
+		'row![Class]',
+		'[row]!Name',
+		'[row]![REM]',
+		'row!REM',
+		'café!日本語',
+		'row!e\u0301',
+		'row!\u{10400}２',
+		'row!\u2160',
+		'row!_1',
+		'row![‿名]',
+		'row!a\u200Cb',
+		'row![a\uFEFFb]',
+		'row!Address.City',
+		'obj.Rows!Name',
+		'row!Address!City',
+		'[obj].Rows![Address].City!Name'
+	]) {
+		const source = '$"{' + chain + '}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('dictionary holes allow Zs and tab padding before exclamation but require an immediate name', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const name of ['Name', '[名]']) {
+			const source = '$"{' + space + '[row]' + space + '!' + name + space + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			for (const chain of ['row!' + space + name, '[row] !' + space + name]) {
+				const unsupported = '$"{' + chain + '}"';
+				assert.deepEqual(tokenize(unsupported), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(unsupported.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+			}
+		}
+	}
+});
+
+test('dictionary holes coexist with dotted and simple holes, escaped braces and quotes', () => {
+	for (const text of ['{row!Name}{obj.Value}{plain}{[Class]}', '{{{row![Name]}}}', '""{row!Name}"" {other!Value}', '{{row!Name}} {row!Name}', '{row!Name}}}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('malformed dictionary holes and type-character-like tails retain whole-candidate fallback', () => {
+	for (const chain of [
+		'!Name',
+		'row!',
+		'row!!Name',
+		'row!.Name',
+		'row.!Name',
+		'row!1',
+		'row!２',
+		'row!\u{1D7CE}',
+		'row!_',
+		'row![‿]',
+		'row![]',
+		'row![Name',
+		'row![bad name]',
+		'row![Name]]',
+		'row!\u0301name',
+		'row!\uFEFFname',
+		'row!😀',
+		'row!\uD800',
+		'row\u0085!Name',
+		'row!\vName',
+		'row!\fName',
+		'row!Name$',
+		'row$!Name',
+		'row!Name!',
+		'row!Name()',
+		'row!Name(Of T)',
+		'row?!Name',
+		'row!Name + 1',
+		'row!Name,10',
+		'row!Name:N2',
+		'row!{Name}',
+		"row!Name 'comment",
+		'row!Name _'
+	]) {
+		for (const prefix of ['', '{good!Name} ']) {
+			const source = '$"' + prefix + '{' + chain + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('incomplete dictionary interpolation recovers at EOF and every physical newline', () => {
+	for (const source of ['$"{row!', '$"{row![', '$"{row![Name', '$"{row![Name]', '$"{row!Name}', '$"{row!Name} {other!']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 1';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('dictionary interpolation preserves UTF-16 offsets, opaque contents and ordinary suffix scanning', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const [source, kind] of [
+		['"$""{row!Name}"""', 'string'],
+		['\'$"{row!Name}"', 'comment'],
+		['REM $"{row!Name}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{row!Name}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{row!Name}"', offset: 5 }
+	]);
+	assert.deepEqual(tokenize('row!1 row!Name'), [
+		{ kind: 'word', text: 'row', offset: 0 },
+		{ kind: 'typeCharacter', text: '!', offset: 3 },
+		{ kind: 'number', text: '1', offset: 4 },
+		{ kind: 'whitespace', text: ' ', offset: 5 },
+		{ kind: 'word', text: 'row', offset: 6 },
+		{ kind: 'other', text: '!', offset: 9 },
+		{ kind: 'word', text: 'Name', offset: 10 }
+	]);
+});
+
+test('long mixed dictionary and dotted chains scan without recursive parsing', () => {
+	const source = '$"{' + Array(1000).fill('[row]!名').join('.') + '}"';
 	assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
 });
 
