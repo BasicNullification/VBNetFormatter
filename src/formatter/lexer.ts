@@ -95,6 +95,16 @@ export function tokenize(source: string): Token[] {
 							// An immediate name disambiguates '!' from a type character.
 							if (separator === '.') while (whitespace.test(source.charAt(end))) end++;
 						}
+						if (source.charAt(end) === ',') {
+							end++;
+							while (whitespace.test(source.charAt(end))) end++;
+							if (source.charAt(end) === '+' || source.charAt(end) === '-') end++;
+							const widthStart = end;
+							while (/[0-9]/.test(source.charAt(end))) end++;
+							// Retain the raw signed width without numeric conversion or range checks.
+							if (end === widthStart) break;
+							while (whitespace.test(source.charAt(end))) end++;
+						}
 						if (source.charAt(end) !== '}') break;
 						end++;
 					} else break;

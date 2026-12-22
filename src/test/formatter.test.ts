@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'interpolation alignment widths and incomplete clauses', source: '\uFEFFDim s = $"😀 {café,0010} {row![\u{10400}２],\u2003-20 }"\r\nDim x = $"{name,1_0}"\u2028Dim y = $"{name,+\n' },
 	{ name: 'dictionary interpolation holes and incomplete access', source: '\uFEFFDim s = $"😀 {row![\u{10400}２].City} { café\u2003!名 }"\r\nDim x = $"{row! Name}"\u2028Dim y = $"{row!\n' },
 	{
 		name: 'dotted interpolation holes and incomplete chains',
@@ -2393,7 +2394,7 @@ test('simple interpolation holes reject invalid names and unsupported expression
 		'(name)',
 		'a+b',
 		'a b',
-		'name,10',
+		'name,',
 		'name:N2',
 		'If(a,b,c)',
 		"name 'comment",
@@ -2408,7 +2409,7 @@ test('simple interpolation holes reject invalid names and unsupported expression
 });
 
 test('unsupported later interpolation holes prevent committing a recognized prefix', () => {
-	for (const text of ['{name} {other + 1}', '{name} {', '{name}}', '{name} {other', '{name} {other:format}', '{name} {other,10}', '{name} {\u201Ctext\u201D}']) {
+	for (const text of ['{name} {other + 1}', '{name} {', '{name}}', '{name} {other', '{name} {other:format}', '{name} {other,10 + 1}', '{name} {\u201Ctext\u201D}']) {
 		const source = '$"' + text + '"';
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -2514,7 +2515,7 @@ test('malformed bracketed interpolation holes retain whole-candidate fallback', 
 		'[name]$',
 		'[name]..Value',
 		'[name]()',
-		'[name],10',
+		'[name],',
 		'[name]:N2',
 		'[name]\u0085',
 		'\v[name]',
@@ -2656,7 +2657,7 @@ test('malformed dotted holes and unsupported expressions retain whole-candidate 
 		'obj?.Name',
 		'obj.Name! Value',
 		'obj.Name + 1',
-		'obj.Name,10',
+		'obj.Name,10,20',
 		'obj.Name:N2',
 		'obj.<Name>',
 		'obj.@Name',
@@ -2810,7 +2811,7 @@ test('malformed dictionary holes and type-character-like tails retain whole-cand
 		'row!Name(Of T)',
 		'row?!Name',
 		'row!Name + 1',
-		'row!Name,10',
+		'row!Name,10,20',
 		'row!Name:N2',
 		'row!{Name}',
 		"row!Name 'comment",
@@ -2875,6 +2876,152 @@ test('dictionary interpolation preserves UTF-16 offsets, opaque contents and ord
 test('long mixed dictionary and dotted chains scan without recursive parsing', () => {
 	const source = '$"{' + Array(1000).fill('[row]!名').join('.') + '}"';
 	assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+});
+
+test('interpolation alignment preserves raw signed decimal widths on supported name shapes', () => {
+	for (const expression of ['name', '[Class]', 'café', '\u{10400}２', 'customer.[Address].City', 'row!Name', '[row]![名].Value']) {
+		for (const width of ['0', '10', '00010', '+10', '-10', '+000', '-000', '2147483648', '-2147483649', '123456789012345678901234567890']) {
+			const source = '$"{' + expression + ',' + width + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('interpolation alignment retains Zs and tab spacing around the comma and signed width', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const width of ['10', '+10', '-10']) {
+			for (const clause of [space + ',' + width, ',' + space + width, ',' + width + space, space + ',' + space + width + space]) {
+				const source = '$"{row![Name]' + clause + '}"';
+				assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			}
+		}
+	}
+});
+
+test('aligned interpolation holes coexist with unaligned holes and escaped text', () => {
+	for (const text of ['{name,10}{plain}{[Class],-20}{row!Name,+30}', '{{{name,10}}}', '""{obj.Name,-10}"" {other}', '{{name,10}} {name,10}', '{name,10}}}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('malformed or unsupported alignment widths retain whole-candidate fallback', () => {
+	for (const width of [
+		'',
+		' ',
+		'+',
+		'-',
+		'++10',
+		'--10',
+		'+-10',
+		'+ 10',
+		'-\t10',
+		'-\u200310',
+		'２',
+		'\u{1D7CE}',
+		'−10',
+		'1_0',
+		'10UL',
+		'10%',
+		'&H10',
+		'1.0',
+		'.5',
+		'1e1',
+		'width',
+		'(10)',
+		'10 + 1',
+		'10 20',
+		'10,20',
+		'10:N2',
+		'10\u0085',
+		'\v10',
+		'10\f',
+		'10\uFEFF',
+		"10 'comment",
+		'10 _',
+		'{10}'
+	]) {
+		for (const prefix of ['', '{good,10} ']) {
+			const source = '$"' + prefix + '{row!Name,' + width + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const expression of ['', 'obj.', 'row!', 'row! Name', 'F()', 'name$', '1']) {
+		const source = '$"{' + expression + ',10}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('incomplete interpolation alignment recovers at EOF and each physical newline', () => {
+	for (const source of ['$"{name,', '$"{name, ', '$"{name,+', '$"{name,-', '$"{name,-10', '$"{name,10 ', '$"{name,10}', '$"{name,10} {other,']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 1';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('interpolation alignment preserves UTF-16 offsets and adjacent token boundaries', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301,\u2003-0010 }"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const tail of ['\r\n', '\r', '\n', '\u2028', '\u2029', ' + 42UL', " _ 'comment\r\n", '$"{other,-10}"']) {
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'interpolatedString', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + literal.length }))]);
+	}
+});
+
+test('interpolation alignment leaves opaque contents, prefix precedence and ordinary numbers intact', () => {
+	for (const [source, kind] of [
+		['"$""{name,10}"""', 'string'],
+		['\'$"{name,10}"', 'comment'],
+		['REM $"{name,10}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{other,10}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{other,10}"', offset: 5 }
+	]);
+	assert.deepEqual(tokenize('name,-10UL'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'other', text: ',', offset: 4 },
+		{ kind: 'other', text: '-', offset: 5 },
+		{ kind: 'number', text: '10UL', offset: 6 }
+	]);
 });
 
 test('exclamation type characters precede ASCII digits without changing numeric scanning', () => {
