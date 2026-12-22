@@ -7,6 +7,10 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{
+		name: 'interpolation format clauses and incomplete formats',
+		source: '\uFEFFDim s = $"😀 {café:N2} {row![\u{10400}２],\u2003-20:C} {hours:hh}"\r\nDim x = $"{name:0.00}"\u2028Dim y = $"{name:N2\n'
+	},
 	{ name: 'interpolation alignment widths and incomplete clauses', source: '\uFEFFDim s = $"😀 {café,0010} {row![\u{10400}２],\u2003-20 }"\r\nDim x = $"{name,1_0}"\u2028Dim y = $"{name,+\n' },
 	{ name: 'dictionary interpolation holes and incomplete access', source: '\uFEFFDim s = $"😀 {row![\u{10400}２].City} { café\u2003!名 }"\r\nDim x = $"{row! Name}"\u2028Dim y = $"{row!\n' },
 	{
@@ -2241,7 +2245,7 @@ test('text-only interpolated strings retain doubled braces and quotes without de
 });
 
 test('unsupported interpolation expressions and unmatched braces retain dollar plus ordinary fallback', () => {
-	for (const source of ['$"{x,10:N2}"', '$"{}"', '$"{"', '$"}"', '$"{{{"', '$"}}}"', '$"text {If(ok, "yes", "no")}"', '$"{{text} end"']) {
+	for (const source of ['$"{x,10:}"', '$"{}"', '$"{"', '$"}"', '$"{{{"', '$"}}}"', '$"text {If(ok, "yes", "no")}"', '$"{{text} end"']) {
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
 });
@@ -2395,7 +2399,7 @@ test('simple interpolation holes reject invalid names and unsupported expression
 		'a+b',
 		'a b',
 		'name,',
-		'name:N2',
+		'name:',
 		'If(a,b,c)',
 		"name 'comment",
 		'name _',
@@ -2409,7 +2413,7 @@ test('simple interpolation holes reject invalid names and unsupported expression
 });
 
 test('unsupported later interpolation holes prevent committing a recognized prefix', () => {
-	for (const text of ['{name} {other + 1}', '{name} {', '{name}}', '{name} {other', '{name} {other:format}', '{name} {other,10 + 1}', '{name} {\u201Ctext\u201D}']) {
+	for (const text of ['{name} {other + 1}', '{name} {', '{name}}', '{name} {other', '{name} {other:}', '{name} {other,10 + 1}', '{name} {\u201Ctext\u201D}']) {
 		const source = '$"' + text + '"';
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
@@ -2516,7 +2520,7 @@ test('malformed bracketed interpolation holes retain whole-candidate fallback', 
 		'[name]..Value',
 		'[name]()',
 		'[name],',
-		'[name]:N2',
+		'[name]:',
 		'[name]\u0085',
 		'\v[name]',
 		'[name]\f'
@@ -2658,7 +2662,7 @@ test('malformed dotted holes and unsupported expressions retain whole-candidate 
 		'obj.Name! Value',
 		'obj.Name + 1',
 		'obj.Name,10,20',
-		'obj.Name:N2',
+		'obj.Name:N2:',
 		'obj.<Name>',
 		'obj.@Name',
 		'obj...Name',
@@ -2812,7 +2816,7 @@ test('malformed dictionary holes and type-character-like tails retain whole-cand
 		'row?!Name',
 		'row!Name + 1',
 		'row!Name,10,20',
-		'row!Name:N2',
+		'row!Name:N2:',
 		'row!{Name}',
 		"row!Name 'comment",
 		'row!Name _'
@@ -2952,7 +2956,7 @@ test('malformed or unsupported alignment widths retain whole-candidate fallback'
 		'10 + 1',
 		'10 20',
 		'10,20',
-		'10:N2',
+		'10:',
 		'10\u0085',
 		'\v10',
 		'10\f',
@@ -3021,6 +3025,147 @@ test('interpolation alignment leaves opaque contents, prefix precedence and ordi
 		{ kind: 'other', text: ',', offset: 4 },
 		{ kind: 'other', text: '-', offset: 5 },
 		{ kind: 'number', text: '10UL', offset: 6 }
+	]);
+});
+
+test('interpolation format clauses preserve ASCII alphanumeric codes on supported names and alignments', () => {
+	for (const expression of ['price', '[Class]', 'café', '\u{10400}２', 'customer.[Address].City', 'row!Name', '[row]![名].Value']) {
+		for (const alignment of ['', ',10', ',-0010', ', +20 ']) {
+			for (const format of ['C', 'c', 'N2', 'D3', 'X16', 'G', 'hh', 'yyyyMMdd', '0', '000', 'Format123', 'N999999999999999999999999999999']) {
+				const source = '$"{' + expression + alignment + ':' + format + '}"';
+				assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			}
+		}
+	}
+});
+
+test('format clauses allow Zs and tab padding before the colon but preserve format whitespace as unsupported', () => {
+	for (const space of [
+		' ',
+		'\t',
+		'\u00A0',
+		'\u1680',
+		'\u2000',
+		'\u2001',
+		'\u2002',
+		'\u2003',
+		'\u2004',
+		'\u2005',
+		'\u2006',
+		'\u2007',
+		'\u2008',
+		'\u2009',
+		'\u200A',
+		'\u202F',
+		'\u205F',
+		'\u3000',
+		' \u2003\t'
+	]) {
+		for (const expression of ['name', 'row![Name],-10']) {
+			const source = '$"{' + expression + space + ':N2}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			for (const format of [space + 'N2', 'N2' + space, 'N' + space + '2']) {
+				const unsupported = '$"{' + expression + ':' + format + '}"';
+				assert.deepEqual(tokenize(unsupported), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(unsupported.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+			}
+		}
+	}
+});
+
+test('formatted interpolation holes coexist with aligned and plain holes and escaped text', () => {
+	for (const text of ['{price:N2}{plain}{[Class],-20}{row!Name,+30:C}', '{{{name:N2}}}', '""{obj.Name,-10:C}"" {other:hh}', '{{name:N2}} {name:N2}', '{name:N2}}}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+});
+
+test('unsupported format text and malformed preceding clauses retain whole-candidate fallback', () => {
+	for (const format of [
+		'',
+		'0.00',
+		'#,##0',
+		'yyyy-MM-dd',
+		'HH:mm',
+		'0%',
+		'N2;N2',
+		'N2,10',
+		'N2:',
+		'{N2}',
+		'{{N2}}',
+		'"N2"',
+		'""N2""',
+		"'N2'",
+		'\\N2',
+		'Ｎ2',
+		'N２',
+		'é',
+		'😀',
+		'\uD800',
+		'N\u0301',
+		'N\uFEFF2',
+		'N2\u0085',
+		'\vN2',
+		'N2\f'
+	]) {
+		for (const prefix of ['', '{good,10:C} ']) {
+			const source = '$"' + prefix + '{row!Name,-10:' + format + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const expression of ['', 'obj.', 'row!', 'row! Name', 'F()', 'name$', '1', 'name,', 'name,+', 'name,1_0', 'name,10UL', 'name,10,20']) {
+		const source = '$"{' + expression + ':N2}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('incomplete interpolation formats recover at EOF and every physical newline', () => {
+	for (const source of ['$"{name:', '$"{name:N', '$"{name:N2', '$"{name,10:', '$"{name,-10:C', '$"{name:N2}', '$"{name:N2} {other:']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 1';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('interpolation formats preserve UTF-16 offsets and adjacent token boundaries', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301,\u2003-0010 :N2}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const tail of ['\r\n', '\r', '\n', '\u2028', '\u2029', ' + 42UL', " _ 'comment\r\n", '$"{other,-10:C}"']) {
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'interpolatedString', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + literal.length }))]);
+	}
+});
+
+test('interpolation formats leave opaque contents, prefix precedence and ordinary colons intact', () => {
+	for (const [source, kind] of [
+		['"$""{name:N2}"""', 'string'],
+		['\'$"{name:N2}"', 'comment'],
+		['REM $"{name:N2}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{other:N2}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{other:N2}"', offset: 5 }
+	]);
+	assert.deepEqual(tokenize('name:N2'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'other', text: ':', offset: 4 },
+		{ kind: 'word', text: 'N2', offset: 5 }
 	]);
 });
 

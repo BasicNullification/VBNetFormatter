@@ -105,6 +105,13 @@ export function tokenize(source: string): Token[] {
 							if (end === widthStart) break;
 							while (whitespace.test(source.charAt(end))) end++;
 						}
+						if (source.charAt(end) === ':') {
+							end++;
+							const formatStart = end;
+							// Keep a bounded raw format subset; do not interpret type-specific codes.
+							while (/[A-Za-z0-9]/.test(source.charAt(end))) end++;
+							if (end === formatStart) break;
+						}
 						if (source.charAt(end) !== '}') break;
 						end++;
 					} else break;
