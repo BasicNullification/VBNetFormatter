@@ -12,6 +12,7 @@ export type TokenKind =
 	| 'directive'
 	| 'comment'
 	| 'xmlComment'
+	| 'xmlCdata'
 	| 'bracketedIdentifier'
 	| 'number'
 	| 'word'
@@ -60,6 +61,21 @@ export function tokenize(source: string): Token[] {
 						kind = 'xmlComment';
 						index = end + 3;
 					}
+					break;
+				}
+				const part = source.charAt(end);
+				if (!/[\x20-\x7E]/.test(part) && !whitespace.test(part)) break;
+				end++;
+			}
+		} else if (ch === '<' && source.slice(index, index + 9) === '<![CDATA[') {
+			// CDATA contents stay opaque; failed candidates consume only '<'.
+			kind = 'other';
+			index++;
+			let end = start + 9;
+			while (end < source.length) {
+				if (source.slice(end, end + 3) === ']]>') {
+					kind = 'xmlCdata';
+					index = end + 3;
 					break;
 				}
 				const part = source.charAt(end);

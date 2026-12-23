@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'bounded CDATA and incomplete XML sections',
+		source: '\uFEFFDim x = <![CDATA[ "REM" <%= value %> \u2003]]>\r\n<![CDATA[]]> + <!--text-->\u2028<![CDATA[café]]>\n<![CDATA[open\rDim y = 42UL'
+	},
+	{
 		name: 'bounded XML comments and malformed or incomplete XML',
 		source: '\uFEFFDim x = <!-- "REM" <%= value %> \u2003-->\r\n<!-- --> + <!--a-b-->\u2028<!--bad--body-->\n<!--café-->\r<!--open\nDim y = 42UL'
 	},
@@ -237,6 +241,111 @@ test('XML-looking text remains opaque in existing strings, comments and interpol
 	for (const source of ['<a/>', '<![CDATA[text]]>', '<?xml version="1.0"?>', 'a <= b', '< !--text-->', '<! --text-->', '<!--text\n-->']) {
 		assert.equal(
 			tokenize(source).some((token) => token.kind === 'xmlComment'),
+			false
+		);
+	}
+});
+
+test('CDATA retains bounded opaque contents and exact case-sensitive delimiters', () => {
+	for (const contents of [
+		'',
+		' ',
+		'text',
+		']',
+		']]',
+		']] ]',
+		'] >',
+		']] >',
+		'-- <!--text--> --',
+		'<tag attr="value">&amp;</tag>',
+		"REM 'text' _ #If X Then",
+		'$"{If(x, ""a"", ""b"")}"',
+		'<%= value %>',
+		'<![CDATA[not nested',
+		'x'.repeat(10000)
+	]) {
+		const source = '<![CDATA[' + contents + ']]>';
+		assert.deepEqual(tokenize(source), [{ kind: 'xmlCdata', text: source, offset: 0 }]);
+	}
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		for (const contents of [space, space + 'text', 'text' + space, 'a' + space + 'b']) {
+			const source = '<![CDATA[' + contents + ']]>';
+			assert.deepEqual(tokenize(source), [{ kind: 'xmlCdata', text: source, offset: 0 }]);
+		}
+	}
+	const printable = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index)).join('');
+	const source = '<![CDATA[' + printable + ']]>';
+	assert.deepEqual(tokenize(source), [{ kind: 'xmlCdata', text: source, offset: 0 }]);
+});
+
+test('CDATA stops at the first closing delimiter and preserves adjacent UTF-16 offsets', () => {
+	const literal = '<![CDATA[a]]>';
+	for (const prefix of ['', '\uFEFF', '😀', 'Dim café = ', '\u{10400}２ = ', '42UL+', '[名] & ']) {
+		for (const tail of [']]>', 'extra', '<![CDATA[next]]>', '<!--comment-->', ' + 42UL', 'c', "'comment", ' _\r\n']) {
+			assert.deepEqual(tokenize(prefix + literal + tail), [
+				...tokenize(prefix),
+				{ kind: 'xmlCdata', text: literal, offset: prefix.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length + literal.length }))
+			]);
+		}
+	}
+	assert.deepEqual(tokenize('<![CDATA[a]]]]>'), [{ kind: 'xmlCdata', text: '<![CDATA[a]]]]>', offset: 0 }]);
+	const first = '<![CDATA[<![CDATA[a]]>';
+	assert.deepEqual(tokenize(first + ']]>'), [{ kind: 'xmlCdata', text: first, offset: 0 }, ...tokenize(']]>').map((token) => ({ ...token, offset: token.offset + first.length }))]);
+});
+
+test('unsupported CDATA contents and malformed prefixes retain opening-angle fallback', () => {
+	for (const source of ['<![cdata[text]]>', '<![CData[text]]>', '<![ CDATA[text]]>', '<![CDATA [text]]>', '<! [CDATA[text]]>', '< ![CDATA[text]]>', '<![CDATA[text] >', '<![CDATA[text]] >']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+	for (const part of ['é', '名', '😀', '\uD800', '\uDC00', '\u0301', '\u2018', '\u2019', '\u201C', '\u201D', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '\0', '\x1F', '\x7F']) {
+		for (const contents of [part, 'text' + part, part + 'text']) {
+			const source = '<![CDATA[' + contents + ']]>';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	const failed = '<![CDATA[é ';
+	const valid = '<![CDATA[text]]>';
+	assert.deepEqual(tokenize(failed + valid), [...tokenize(failed), { kind: 'xmlCdata', text: valid, offset: failed.length }]);
+});
+
+test('CDATA recovers at EOF and every physical newline without scanning across lines', () => {
+	for (const source of ['<![', '<![C', '<![CDATA', '<![CDATA[', '<![CDATA[open', '<![CDATA[open]', '<![CDATA[open]]', '<![CDATA[open"', "<![CDATA[open'"]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const prefix = source + newline;
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(prefix + tail), [...tokenize(prefix), ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length }))]);
+			const interrupted = prefix + ']]>';
+			assert.deepEqual(tokenize(interrupted), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(interrupted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('<![CDATA[]]>' + newline + '<![CDATA[next]]>'), [
+			{ kind: 'xmlCdata', text: '<![CDATA[]]>', offset: 0 },
+			{ kind: 'newline', text: newline, offset: 12 },
+			{ kind: 'xmlCdata', text: '<![CDATA[next]]>', offset: 12 + newline.length }
+		]);
+	}
+});
+
+test('CDATA-looking text remains opaque in strings, VB/XML comments and interpolation', () => {
+	for (const [source, kind] of [
+		['"<![CDATA[text]]>"', 'string'],
+		['\u201C<![CDATA[text]]>\u201D', 'string'],
+		["'<![CDATA[text]]>", 'comment'],
+		['\u2018<![CDATA[text]]>', 'comment'],
+		['\u2019<![CDATA[text]]>', 'comment'],
+		['REM <![CDATA[text]]>', 'comment'],
+		['<!-- <![CDATA[text]]> -->', 'xmlComment'],
+		['$"<![CDATA[text]]> {name}"', 'interpolatedString'],
+		['$"{name:\'<![CDATA[text]]>\'}"', 'interpolatedString']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	for (const source of ['<a/>', '<?xml version="1.0"?>', 'a <= b', '<![CDATA[text\n]]>']) {
+		assert.equal(
+			tokenize(source).some((token) => token.kind === 'xmlCdata'),
 			false
 		);
 	}

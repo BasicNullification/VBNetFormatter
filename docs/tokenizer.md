@@ -10,6 +10,7 @@ This document describes the current lossless tokenizer subset and its fallback b
 - [Whitespace and line continuations](#whitespace-and-line-continuations)
 - [Comments](#comments)
 - [XML comments](#xml-comments)
+- [CDATA sections](#cdata-sections)
 - [Strings and character literals](#strings-and-character-literals)
 - [Interpolated strings](#interpolated-strings)
 - [Numbers](#numbers)
@@ -18,7 +19,7 @@ This document describes the current lossless tokenizer subset and its fallback b
 
 ## Overview
 
-The provider registers for the vb language identifier and deliberately returns no edits. The standalone engine is a no-op, and the tokenizer preserves raw source. Complete bracketed identifiers such as `[Class]`, `[_value2]` and `[café]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed and incomplete bracketed names retain word/punctuation fallback tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals beyond the bounded comments below, general interpolation expressions or preprocessor directives beyond the region, conditional constant, conditional branch, external source, external checksum and warning headers described below).
+The provider registers for the vb language identifier and deliberately returns no edits. The standalone engine is a no-op, and the tokenizer preserves raw source. Complete bracketed identifiers such as `[Class]`, `[_value2]` and `[café]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed and incomplete bracketed names retain word/punctuation fallback tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals beyond the bounded comments and CDATA below, general interpolation expressions or preprocessor directives beyond the region, conditional constant, conditional branch, external source, external checksum and warning headers described below).
 
 ## Identifiers
 
@@ -46,7 +47,13 @@ Case-insensitive `REM` comments are recognized at the start of a physical line, 
 
 Complete single-line `<!--...-->` forms use opaque `xmlComment` tokens, following a bounded subset of the VB [XML comment grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/expressions#xml-comments) and [literal parts](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/xml-literals/xml-comment-literal#parts). Contents may be printable ASCII (U+0020–U+007E), Unicode Zs spaces or tabs. Empty comments, isolated hyphens and leading hyphens are accepted; internal `--` and a content hyphen directly before the closing delimiter prevent recognition. Scanning stops at the first `-->` without consuming adjacent source. Delimiters, spelling, whitespace and UTF-16 offsets remain exact. Quotes, apostrophes, REM, directives, interpolation-looking text, XML tags and `<%= ... %>` within a recognized comment remain raw contents without ordinary VB tokenization or evaluation.
 
-A failed candidate consumes only its opening `<`, then ordinary tokenization resumes. Missing/malformed delimiters, internal double hyphens, unsupported Unicode or controls and CR/LF/U+2028/U+2029 cause fallback. Recognition never scans across a physical newline. XML-looking text already inside strings, apostrophe/REM comments or supported interpolated strings retains its existing opaque token. A recognized XML comment does not validate its location or establish a safe formatting boundary. CDATA, elements, broader XML characters and multiline XML remain unsupported; unsupported XML regions are not protected as a whole by this fallback. See the [foundation acceptance scope](foundation.md#remaining-xml-acceptance-scope).
+A failed candidate consumes only its opening `<`, then ordinary tokenization resumes. Missing/malformed delimiters, internal double hyphens, unsupported Unicode or controls and CR/LF/U+2028/U+2029 cause fallback. Recognition never scans across a physical newline. XML-looking text already inside strings, apostrophe/REM comments or supported interpolated strings retains its existing opaque token. A recognized XML comment does not validate its location or establish a safe formatting boundary. Elements, broader XML characters and multiline XML remain unsupported; unsupported XML regions are not protected as a whole by this fallback. See the [foundation acceptance scope](foundation.md#remaining-xml-acceptance-scope).
+
+## CDATA sections
+
+Complete single-line `<![CDATA[...]]>` forms use opaque `xmlCdata` tokens, following a bounded subset of the VB [CDATA literal syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/xml-literals/xml-cdata-literal#syntax) and [remarks](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/xml-literals/xml-cdata-literal#remarks). The opening delimiter is case-sensitive. Contents may be printable ASCII (U+0020–U+007E), Unicode Zs spaces or tabs, including empty contents. The first exact `]]>` closes the token; preceding extra closing brackets stay in the contents. Quotes, apostrophes, hyphens, XML comments/tags, interpolation-looking text and `<%= ... %>` remain raw contents. Another `<![CDATA[` within contents is ordinary text, not a nested section. Delimiters, whitespace, text and UTF-16 offsets remain exact, without decoding or evaluating anything.
+
+A malformed/incomplete candidate or unsupported character consumes only the opening `<` before ordinary tokenization resumes. CR/LF/U+2028/U+2029, controls and Unicode outside Zs prevent recognition; the scanner never crosses a physical newline. Existing strings, VB/XML comments and supported interpolation retain their opaque boundaries when they contain CDATA-looking text. Recognition does not validate the surrounding XML/VB context or protect unsupported XML regions as a whole. Elements, multiline CDATA and broader XML character coverage remain deferred under the [foundation/advanced-syntax boundary](foundation.md#remaining-xml-acceptance-scope).
 
 ## Strings and character literals
 
