@@ -11,6 +11,7 @@ export type TokenKind =
 	| 'date'
 	| 'directive'
 	| 'comment'
+	| 'xmlComment'
 	| 'bracketedIdentifier'
 	| 'number'
 	| 'word'
@@ -48,6 +49,23 @@ export function tokenize(source: string): Token[] {
 		} else if (singleQuote.test(ch)) {
 			kind = 'comment';
 			while (index < source.length && !lineTerminator.test(source.charAt(index))) index++;
+		} else if (ch === '<' && source.slice(index, index + 4) === '<!--') {
+			// Commit only to a complete bounded XML comment; otherwise consume '<'.
+			kind = 'other';
+			index++;
+			let end = start + 4;
+			while (end < source.length) {
+				if (source.slice(end, end + 2) === '--') {
+					if (source.charAt(end + 2) === '>') {
+						kind = 'xmlComment';
+						index = end + 3;
+					}
+					break;
+				}
+				const part = source.charAt(end);
+				if (!/[\x20-\x7E]/.test(part) && !whitespace.test(part)) break;
+				end++;
+			}
 		} else if (ch === '$' && source.charAt(index + 1) === '"') {
 			// Commit only to complete interpolation with supported holes. On failure,
 			// consume just '$' so ordinary string/fallback recovery is retained.

@@ -9,6 +9,7 @@ This document describes the current lossless tokenizer subset and its fallback b
 - [Identifiers](#identifiers)
 - [Whitespace and line continuations](#whitespace-and-line-continuations)
 - [Comments](#comments)
+- [XML comments](#xml-comments)
 - [Strings and character literals](#strings-and-character-literals)
 - [Interpolated strings](#interpolated-strings)
 - [Numbers](#numbers)
@@ -17,7 +18,7 @@ This document describes the current lossless tokenizer subset and its fallback b
 
 ## Overview
 
-The provider registers for the vb language identifier and deliberately returns no edits. The standalone engine is a no-op, and the tokenizer preserves raw source. Complete bracketed identifiers such as `[Class]`, `[_value2]` and `[café]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed and incomplete bracketed names retain word/punctuation fallback tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals, interpolation or preprocessor directives beyond the region, conditional constant, conditional branch, external source, external checksum and warning headers described below).
+The provider registers for the vb language identifier and deliberately returns no edits. The standalone engine is a no-op, and the tokenizer preserves raw source. Complete bracketed identifiers such as `[Class]`, `[_value2]` and `[café]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed and incomplete bracketed names retain word/punctuation fallback tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals beyond the bounded comments below, general interpolation expressions or preprocessor directives beyond the region, conditional constant, conditional branch, external source, external checksum and warning headers described below).
 
 ## Identifiers
 
@@ -40,6 +41,12 @@ Explicit line continuations use `lineContinuation` tokens, following the [VB lin
 Apostrophe comments recognize ASCII U+0027, left single quotation mark U+2018 and right single quotation mark U+2019, following the [VB comment grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/lexical-grammar#comments). A marker can start a comment anywhere outside an already recognized string/comment; whitespace is not required. Each comment retains the marker and all text before CR, LF, U+2028 or U+2029, including quotes, Unicode and continuation underscores. Numeric and character suffixes accept all three markers as boundaries. Markers inside strings and character literals remain literal contents. Other quote lookalikes remain outside this comment rule, and XML/interpolation context is still unsupported.
 
 Case-insensitive `REM` comments are recognized at the start of a physical line, after `:`, or after Unicode Zs spaces/tabs following code. The keyword must be followed by a Unicode Zs space, tab, supported newline or end of input. The comment token includes the keyword and all remaining text before CR, LF, U+2028 or U+2029; `_` does not continue it onto the next line. This supports the standalone and trailing forms in Microsoft's [REM documentation](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/rem-statement#remarks). Member access through `.` or `!` (including intervening Unicode Zs spaces/tabs), bracketed names, strings and apostrophe comments are excluded. For example, `REM` followed by U+00A0 starts a comment, while a Unicode identifier continuation such as `REMé` stays a word. One U+FEFF at UTF-16 offset zero may directly precede REM; it remains a separate `other` token, and Zs/tab indentation after it retains its normal whitespace token. A repeated or misplaced BOM immediately before REM does not introduce a comment. Existing whitespace-separated trailing comments remain supported. BOMs attached after REM remain identifier continuations. Zero-width formatting separators, NEL/vertical-tab/form-feed separators and XML/interpolation contexts remain unsupported by this rule.
+
+## XML comments
+
+Complete single-line `<!--...-->` forms use opaque `xmlComment` tokens, following a bounded subset of the VB [XML comment grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/expressions#xml-comments) and [literal parts](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/xml-literals/xml-comment-literal#parts). Contents may be printable ASCII (U+0020–U+007E), Unicode Zs spaces or tabs. Empty comments, isolated hyphens and leading hyphens are accepted; internal `--` and a content hyphen directly before the closing delimiter prevent recognition. Scanning stops at the first `-->` without consuming adjacent source. Delimiters, spelling, whitespace and UTF-16 offsets remain exact. Quotes, apostrophes, REM, directives, interpolation-looking text, XML tags and `<%= ... %>` within a recognized comment remain raw contents without ordinary VB tokenization or evaluation.
+
+A failed candidate consumes only its opening `<`, then ordinary tokenization resumes. Missing/malformed delimiters, internal double hyphens, unsupported Unicode or controls and CR/LF/U+2028/U+2029 cause fallback. Recognition never scans across a physical newline. XML-looking text already inside strings, apostrophe/REM comments or supported interpolated strings retains its existing opaque token. A recognized XML comment does not validate its location or establish a safe formatting boundary. CDATA, elements, broader XML characters and multiline XML remain unsupported; unsupported XML regions are not protected as a whole by this fallback. See the [foundation acceptance scope](foundation.md#remaining-xml-acceptance-scope).
 
 ## Strings and character literals
 

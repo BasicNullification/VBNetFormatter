@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'bounded XML comments and malformed or incomplete XML',
+		source: '\uFEFFDim x = <!-- "REM" <%= value %> \u2003-->\r\n<!-- --> + <!--a-b-->\u2028<!--bad--body-->\n<!--café-->\r<!--open\nDim y = 42UL'
+	},
+	{
 		name: 'backslash pairs inside double-quoted interpolation formats',
 		source: '\uFEFFDim s = $"😀 {café:0.00 ""kg\\%""} {row![\u{10400}２],-20:""HH\\:mm""}"\r\nDim x = $"{name:""\\é""}"\u2028Dim y = $"{name:""open\\\n'
 	},
@@ -135,6 +139,108 @@ for (const { name, source } of preservationCases) {
 		}
 	});
 }
+
+test('XML comments retain complete delimiters and bounded opaque contents', () => {
+	for (const contents of [
+		'',
+		' ',
+		'text',
+		'a-b',
+		'-leading',
+		'trailing- ',
+		'a- -b',
+		'<tag attr="value">&amp;</tag>',
+		"REM 'text' _ #If X Then",
+		'$"{If(x, ""a"", ""b"")}"',
+		'<%= value %>',
+		'<![CDATA[text]]>',
+		'x'.repeat(10000)
+	]) {
+		const source = '<!--' + contents + '-->';
+		assert.deepEqual(tokenize(source), [{ kind: 'xmlComment', text: source, offset: 0 }]);
+	}
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		for (const contents of [space, space + 'text', 'text' + space, 'a' + space + 'b']) {
+			const source = '<!--' + contents + '-->';
+			assert.deepEqual(tokenize(source), [{ kind: 'xmlComment', text: source, offset: 0 }]);
+		}
+	}
+	const printable = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index)).join('');
+	const source = '<!--' + printable + '-->';
+	assert.deepEqual(tokenize(source), [{ kind: 'xmlComment', text: source, offset: 0 }]);
+});
+
+test('XML comment recognition stops at the first close and retains adjacent token offsets', () => {
+	const literal = '<!--a-b-->';
+	assert.deepEqual(tokenize('😀' + literal + '<!---->'), [
+		{ kind: 'other', text: '\uD83D', offset: 0 },
+		{ kind: 'other', text: '\uDE00', offset: 1 },
+		{ kind: 'xmlComment', text: literal, offset: 2 },
+		{ kind: 'xmlComment', text: '<!---->', offset: 2 + literal.length }
+	]);
+	for (const prefix of ['', '\uFEFF', 'Dim café = ', '\u{10400}２ = ', '42UL+', '[名] & ']) {
+		for (const tail of ['-->', 'extra', '<!--next-->', ' + 42UL', 'c', "'comment", ' _\r\n']) {
+			assert.deepEqual(tokenize(prefix + literal + tail), [
+				...tokenize(prefix),
+				{ kind: 'xmlComment', text: literal, offset: prefix.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length + literal.length }))
+			]);
+		}
+	}
+});
+
+test('malformed and unsupported XML comments retain opening-angle fallback', () => {
+	for (const source of ['<!--a--b-->', '<!--a--->', '<!---x--->', '<!--a---->', '<!--a<!--nested-->end-->', '<!--a--!>', '<!--a-- >', '<!--a- ->', '<!-- -- -->']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+	for (const part of ['é', '名', '😀', '\uD800', '\uDC00', '\u0301', '\u2018', '\u2019', '\u201C', '\u201D', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '\0', '\x1F', '\x7F']) {
+		for (const contents of [part, 'text' + part, part + 'text']) {
+			const source = '<!--' + contents + '-->';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('XML comments recover at EOF and every physical newline without scanning across lines', () => {
+	for (const source of ['<', '<!', '<!-', '<!--', '<!--open', '<!--open-', '<!--open--', '<!--open"', "<!--open'", '<!--a--bad']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const prefix = source + newline;
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(prefix + tail), [...tokenize(prefix), ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length }))]);
+			const interrupted = prefix + '-->';
+			assert.deepEqual(tokenize(interrupted), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(interrupted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('<!---->' + newline + '<!--next-->'), [
+			{ kind: 'xmlComment', text: '<!---->', offset: 0 },
+			{ kind: 'newline', text: newline, offset: 7 },
+			{ kind: 'xmlComment', text: '<!--next-->', offset: 7 + newline.length }
+		]);
+	}
+});
+
+test('XML-looking text remains opaque in existing strings, comments and interpolation', () => {
+	for (const [source, kind] of [
+		['"<!--text-->"', 'string'],
+		['\u201C<!--text-->\u201D', 'string'],
+		["'<!--text-->", 'comment'],
+		['\u2018<!--text-->', 'comment'],
+		['\u2019<!--text-->', 'comment'],
+		['REM <!--text-->', 'comment'],
+		['$"<!--text--> {name}"', 'interpolatedString'],
+		['$"{name:\'<!--text-->\'}"', 'interpolatedString']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	for (const source of ['<a/>', '<![CDATA[text]]>', '<?xml version="1.0"?>', 'a <= b', '< !--text-->', '<! --text-->', '<!--text\n-->']) {
+		assert.equal(
+			tokenize(source).some((token) => token.kind === 'xmlComment'),
+			false
+		);
+	}
+});
 
 test('CRLF is one newline token; standalone CR and LF remain distinct', () => {
 	assert.deepEqual(tokenize('\r\n\r\n\n\r'), [
