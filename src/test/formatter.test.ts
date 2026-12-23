@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'interpolation format punctuation and incomplete custom formats',
+		source: '\uFEFFDim s = $"😀 {café:#,##0.00} {row![\u{10400}２],\u2003-20:yyyy-MM-dd} {hours:HH:mm:ss}"\r\nDim x = $"{name:0.00\\x}"\u2028Dim y = $"{name:0.00\n'
+	},
+	{
 		name: 'interpolation format clauses and incomplete formats',
 		source: '\uFEFFDim s = $"😀 {café:N2} {row![\u{10400}２],\u2003-20:C} {hours:hh}"\r\nDim x = $"{name:0.00}"\u2028Dim y = $"{name:N2\n'
 	},
@@ -2662,7 +2666,7 @@ test('malformed dotted holes and unsupported expressions retain whole-candidate 
 		'obj.Name! Value',
 		'obj.Name + 1',
 		'obj.Name,10,20',
-		'obj.Name:N2:',
+		'obj.Name:N2?',
 		'obj.<Name>',
 		'obj.@Name',
 		'obj...Name',
@@ -2816,7 +2820,7 @@ test('malformed dictionary holes and type-character-like tails retain whole-cand
 		'row?!Name',
 		'row!Name + 1',
 		'row!Name,10,20',
-		'row!Name:N2:',
+		'row!Name:N2?',
 		'row!{Name}',
 		"row!Name 'comment",
 		'row!Name _'
@@ -3082,14 +3086,14 @@ test('formatted interpolation holes coexist with aligned and plain holes and esc
 test('unsupported format text and malformed preceding clauses retain whole-candidate fallback', () => {
 	for (const format of [
 		'',
-		'0.00',
-		'#,##0',
-		'yyyy-MM-dd',
-		'HH:mm',
-		'0%',
-		'N2;N2',
-		'N2,10',
-		'N2:',
+		'0.00?',
+		'#,##0_',
+		'yyyy-MM-dd=',
+		'HH:mm|',
+		'0%‰',
+		'N2;N2&',
+		'N2,10!',
+		'N2:$',
 		'{N2}',
 		'{{N2}}',
 		'"N2"',
@@ -3116,6 +3120,152 @@ test('unsupported format text and malformed preceding clauses retain whole-candi
 		const source = '$"{' + expression + ':N2}"';
 		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
 	}
+});
+
+test('interpolation formats preserve bounded numeric and date punctuation on every supported hole shape', () => {
+	for (const expression of ['price', '[Class]', 'café', '\u{10400}２', 'customer.[Address].City', 'row!Name', '[row]![名].Value']) {
+		for (const alignment of ['', ',10', ', -0010\u2003']) {
+			for (const format of [
+				'0.00',
+				'#,##0.00',
+				'yyyy-MM-dd',
+				'MM/dd/yyyy',
+				'HH:mm:ss.fff',
+				'0%',
+				'0.00E+00',
+				'0.00e-00',
+				'0.00;-0.00;0',
+				'.',
+				',',
+				'#',
+				'%',
+				';',
+				':',
+				'/',
+				'+',
+				'-',
+				'.,#%;:/+-',
+				'N2,10',
+				'N2:',
+				';0;;',
+				'#'.repeat(2000)
+			]) {
+				const source = '$"{' + expression + alignment + ':' + format + '}"';
+				assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			}
+		}
+	}
+});
+
+test('punctuated formats coexist with escaped text and keep alignment before the colon', () => {
+	for (const text of ['{{{price:#,##0.00}}}', '""{date:yyyy-MM-dd}"" {plain} {hours,-20:HH:mm:ss}', '{x:0.00}{y,+10:#,##0}{z}', '{x:0.00}}}', '{{x:0.00}} {x:0.00}']) {
+		const source = '$"' + text + '"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+	for (const expression of ['name,', 'name,+', 'name,1_0', 'name,10,20', 'name,0.00', 'name,#', 'obj.', 'row! Name', 'F()']) {
+		const source = '$"{' + expression + ':#,##0.00}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('unsupported punctuation and format characters roll back the entire interpolated string', () => {
+	for (const character of [
+		'_',
+		'(',
+		')',
+		'[',
+		']',
+		'?',
+		'!',
+		'$',
+		'&',
+		'@',
+		'*',
+		'=',
+		'<',
+		'>',
+		'^',
+		'|',
+		'~',
+		'`',
+		'\\',
+		'"',
+		"'",
+		'{',
+		'\u2018',
+		'\u201D',
+		'‰',
+		'é',
+		'２',
+		'😀',
+		'\uD800',
+		'\u0301',
+		'\uFEFF',
+		'\u0085',
+		'\v',
+		'\f',
+		'\0',
+		' ',
+		'\t',
+		'\u00A0',
+		'\u2003'
+	]) {
+		for (const format of [character + '0.00', '#,##0' + character, 'HH:' + character + 'mm']) {
+			const source = '$"{good:0.00} {row!Name,-10:' + format + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('punctuated interpolation formats recover at EOF and every physical newline', () => {
+	for (const source of ['$"{name:0.', '$"{name:#,##0.00', '$"{date:yyyy-MM-', '$"{hours,10:HH:mm:', '$"{name:0.00}', '$"{name:0.00} {other:']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+		}
+	}
+});
+
+test('punctuated formats preserve UTF-16 offsets and adjacent tokens', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301,\u2003-0010 :#,##0.00;-0.00;0}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const tail of ['\r\n', '\r', '\n', '\u2028', '\u2029', ' + 42UL', " _ 'comment\r\n", '$"{other:HH:mm:ss}"']) {
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'interpolatedString', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + literal.length }))]);
+	}
+});
+
+test('format punctuation leaves opaque contents, prefix precedence and ordinary number scanning unchanged', () => {
+	for (const [source, kind] of [
+		['"$""{name:#,##0.00}"""', 'string'],
+		['\'$"{name:HH:mm:ss}"', 'comment'],
+		['REM $"{name:yyyy-MM-dd}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{other:#,##0.00}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{other:#,##0.00}"', offset: 5 }
+	]);
+	assert.deepEqual(tokenize('0.00,10'), [
+		{ kind: 'number', text: '0.00', offset: 0 },
+		{ kind: 'other', text: ',', offset: 4 },
+		{ kind: 'number', text: '10', offset: 5 }
+	]);
 });
 
 test('incomplete interpolation formats recover at EOF and every physical newline', () => {

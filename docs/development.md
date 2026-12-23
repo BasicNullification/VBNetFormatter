@@ -56,4 +56,4 @@ Keep the root README focused on the project overview, current capabilities and h
 
 ## Next development step
 
-Complete the host smoke tests and take punctuation in interpolation format text as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation.
+Complete the host smoke tests and take whitespace in interpolation format text as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation.
