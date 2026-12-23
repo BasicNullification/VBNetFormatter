@@ -6,7 +6,7 @@ Foundation (0.1) establishes a tested lexical baseline and verifies the developm
 
 ## Coverage review
 
-The 2026-12-22 review examined `src/formatter/lexer.ts`, the [regression suite](../src/test/formatter.test.ts), the standalone engine and the extension provider. The automated suite passes 438 tests, including source reconstruction, contiguous UTF-16 offsets and no-op/idempotence checks. Recognition assertions and preservation fixtures provide different evidence: the XML fixture passes preservation checks but does not prove XML recognition.
+The initial 2026-12-22 scope review examined `src/formatter/lexer.ts`, the [regression suite](../src/test/formatter.test.ts), the standalone engine and the extension provider. At that checkpoint the automated suite passed 438 tests, including source reconstruction, contiguous UTF-16 offsets and no-op/idempotence checks. Recognition assertions and preservation fixtures provide different evidence: the original XML fixture passed preservation checks but did not prove XML recognition.
 
 | Area | Foundation baseline | Review result |
 | --- | --- | --- |
@@ -15,12 +15,12 @@ The 2026-12-22 review examined `src/formatter/lexer.ts`, the [regression suite](
 | Ordinary literals | Documented string/character, integer/fraction/exponent/suffix and date/time shapes. | Recognition and malformed/incomplete fallback tests exist; value/range validation is excluded. |
 | Directives | Region, conditional constant/branch, external source/checksum and warning headers. | Header recognition, BOM and recovery tests exist; arguments, nesting and branch evaluation are excluded. |
 | Interpolation | Single-line text, name/member/dictionary holes, alignment and the documented raw format subset. | Recognition, whole-candidate fallback, offsets and opaque-content tests exist; general expressions and multiline interpolation are excluded. |
-| XML | The bounded opaque forms specified below. | Bounded single-line XML comments, CDATA and empty elements have individual recognition/fallback tests. Combined readiness review remains open; broader XML has preservation coverage only. |
+| XML | The bounded opaque forms specified below. | Bounded single-line XML comments, CDATA and empty elements have individual recognition/fallback tests. Combined recognition/recovery review passes for these subsets; broader XML remains unsupported and has preservation coverage only. |
 | Host compatibility | VS Code activation/coexistence and Visual Studio 2026 loading/build. | Unverified; shared launch files and successful TypeScript builds are insufficient evidence. |
 
 The detailed character sets, supported boundaries and limitations in the [tokenizer reference](tokenizer.md#contents) define the existing baseline. Additional numeric forms, Unicode boundary extensions, directive semantics and interpolation expression support are not prerequisites for closing the foundation tokenizer topic. They require separate scope decisions and regression coverage.
 
-XML checkpoint (2026-12-22): `npm run check` and `npm test` pass (459 tests including build). Individual assertions verify opaque single-line comments and CDATA plus bounded empty elements, delimiters, unsupported/incomplete fallback, exact offsets, adjacency and every physical newline. The original 438-test scope review above predates these implementations. Combined cross-syntax readiness review and host checks remain open. See the implemented [XML comment subset](tokenizer.md#xml-comments), [CDATA subset](tokenizer.md#cdata-sections) and [empty-element subset](tokenizer.md#empty-xml-elements).
+The implemented subsets are documented under [XML comments](tokenizer.md#xml-comments), [CDATA](tokenizer.md#cdata-sections) and [empty elements](tokenizer.md#empty-xml-elements). The final bounded-tokenizer review below supersedes the initial scope checkpoint; host compatibility remains unverified.
 
 ## Remaining XML acceptance scope
 
@@ -36,8 +36,19 @@ Each form needs exact recognition and UTF-16 offset assertions, delimiter/adjace
 
 Nested/paired elements, attributes, namespaces, document declarations, processing instructions, embedded VB expressions, multiline XML and broader XML character coverage remain under [advanced XML/interpolation tracking](https://github.com/BasicNullification/VBNetFormatter/issues/21). This baseline does not remove those requirements. Before any source-changing rule is enabled, that rule must demonstrate that unsupported XML and ambiguous contexts remain unchanged; ordinary fallback tokens alone cannot justify edits.
 
+## Readiness review
+
+The bounded tokenizer review passed on 2026-12-22 with `npm run check` and `npm test` (465 tests including build). Existing individual syntax tests cover the reviewed baseline and all three XML subsets. Additional cross-syntax regression tests verify:
+
+- Exact mixed token streams and UTF-16 offsets across BOM, supplementary names, attached type characters, formatted interpolation, directives, numeric/date/character literals, XML and explicit continuations, using every physical newline.
+- XML tokens do not create directive starts or act as REM separators on the same line; ordinary whitespace and newline rules still apply.
+- Malformed XML fallback can recover into a different supported XML form, interpolation, numbers, dates or next-line directives.
+- Local recognition of `<child/>` inside unsupported paired XML does not protect or validate its parent region. Mixed-source reconstruction and no-op/idempotence remain exact.
+
+No lexer changes were needed in this review. The tokenizer acceptance scope is implemented and verified, satisfying [issue #4](https://github.com/BasicNullification/VBNetFormatter/issues/4). This conclusion covers a bounded lexical baseline, not a complete VB.NET parser, XML safety for future edits, performance certification or host compatibility. The engine still returns source unchanged and does not use the tokenizer; the provider still returns no edits. Advanced contexts remain in issue #21. Every source-changing rule still needs explicit preservation coverage for unsupported syntax.
+
 ## Completion gates
 
-Keep the [tokenizer foundation issue](https://github.com/BasicNullification/VBNetFormatter/issues/4) open until all three XML subsets have recognition/fallback tests, the reference documents their limits, and a final cross-syntax readiness review passes. Record actual check results; do not infer recognition from a preservation fixture or infer host activation from a build.
+The [tokenizer foundation issue](https://github.com/BasicNullification/VBNetFormatter/issues/4) is complete for the bounded scope above: all three XML subsets have recognition/fallback tests, their limits are documented and the cross-syntax readiness review passed. Record actual check results; do not infer recognition from a preservation fixture or infer host activation from a build.
 
 The Foundation milestone also requires the separate [VS Code host checks](https://github.com/BasicNullification/VBNetFormatter/issues/5) and [Visual Studio 2026 checks](https://github.com/BasicNullification/VBNetFormatter/issues/6). They remain open until manually verified using the [host checklist](development.md#validation-and-host-smoke-tests). Milestone percentages count closed issues, not table rows or completed development slices.

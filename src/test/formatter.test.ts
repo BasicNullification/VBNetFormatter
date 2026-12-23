@@ -7,6 +7,10 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{
+		name: 'mixed foundation syntax and unsupported nested XML',
+		source: '\uFEFFDim café$ = $"<a/> {row![名],-10:0.00 \'kg\\%\'}"\r\n#Const value = &H_FFUS\u2028<!-- "REM" <%= x %> --> <![CDATA[<!--text-->]]> <Node.a-b \t/>\n#1/2/2003# "é"c _ \'tail\r<outer><child/></outer>\n<![CDATA[é <Next/>'
+	},
 	{ name: 'bounded empty XML elements and unsupported attributes', source: '\uFEFFDim café = <Node_1.a-b \t/>\r\n<a/><!--text--><![CDATA[text]]>\u2028<名/>\n<a attr="text"/>\r<a\n/>' },
 	{
 		name: 'bounded CDATA and incomplete XML sections',
@@ -463,6 +467,113 @@ test('empty-element-looking text remains opaque in existing literal and comment 
 			false
 		);
 	}
+});
+
+test('foundation syntax composes with exact opaque boundaries and UTF-16 offsets', () => {
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		const parts = [
+			['other', '\uFEFF'],
+			['word', 'café'],
+			['typeCharacter', '$'],
+			['whitespace', ' '],
+			['other', '='],
+			['whitespace', ' '],
+			['interpolatedString', '$"😀 <a/> {row![名],-10:0.00 \'kg\\%\'}"'],
+			['newline', newline],
+			['directive', '#Const'],
+			['whitespace', ' '],
+			['word', '\u{10400}２'],
+			['whitespace', ' '],
+			['other', '='],
+			['whitespace', ' '],
+			['number', '&H_FFUS'],
+			['newline', newline],
+			['xmlComment', '<!-- "REM" <%= x %> -->'],
+			['whitespace', '\u2003'],
+			['xmlCdata', '<![CDATA[<!--text--> <a/> $"{x}" _]]>'],
+			['whitespace', '\t'],
+			['xmlEmptyElement', '<Node.a-b \t/>'],
+			['newline', newline],
+			['date', '#1/2/2003#'],
+			['whitespace', ' '],
+			['character', '"é"c'],
+			['whitespace', ' '],
+			['lineContinuation', '_ '],
+			['comment', "'tail <a/>"],
+			['newline', newline],
+			['bracketedIdentifier', '[名]']
+		] as const;
+		let offset = 0;
+		const expected = parts.map(([kind, text]) => {
+			const token = { kind, text, offset };
+			offset += text.length;
+			return token;
+		});
+		const source = parts.map(([, text]) => text).join('');
+		assert.deepEqual(tokenize(source), expected);
+		assert.equal(offset, source.length);
+	}
+});
+
+test('XML tokens do not create directive starts or REM separators on the same line', () => {
+	for (const [kind, literal] of [
+		['xmlComment', '<!--text-->'],
+		['xmlCdata', '<![CDATA[text]]>'],
+		['xmlEmptyElement', '<Node/>']
+	] as const) {
+		assert.deepEqual(tokenize(literal + '#Const'), [
+			{ kind, text: literal, offset: 0 },
+			{ kind: 'other', text: '#', offset: literal.length },
+			{ kind: 'word', text: 'Const', offset: literal.length + 1 }
+		]);
+		assert.deepEqual(tokenize(literal + 'REM tail'), [
+			{ kind, text: literal, offset: 0 },
+			{ kind: 'word', text: 'REM', offset: literal.length },
+			{ kind: 'whitespace', text: ' ', offset: literal.length + 3 },
+			{ kind: 'word', text: 'tail', offset: literal.length + 4 }
+		]);
+		assert.deepEqual(tokenize(literal + ' REM <a/>'), [
+			{ kind, text: literal, offset: 0 },
+			{ kind: 'whitespace', text: ' ', offset: literal.length },
+			{ kind: 'comment', text: 'REM <a/>', offset: literal.length + 1 }
+		]);
+	}
+});
+
+test('malformed XML fallback recovers into other supported lexical forms', () => {
+	for (const prefix of ['<!--bad--body--> ', '<![CDATA[é ', '<ns:bad/> ', '<a attr=1/> ']) {
+		for (const [kind, literal] of [
+			['xmlComment', '<!--next-->'],
+			['xmlCdata', '<![CDATA[next]]>'],
+			['xmlEmptyElement', '<Next/>'],
+			['interpolatedString', '$"{row!Name,-10:N2}"'],
+			['number', '42UL'],
+			['date', '#1/2/2003#']
+		] as const) {
+			assert.deepEqual(tokenize(prefix + literal), [...tokenize(prefix), { kind, text: literal, offset: prefix.length }]);
+		}
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const source = prefix + newline + '#Const';
+			assert.deepEqual(tokenize(source), [
+				...tokenize(prefix),
+				{ kind: 'newline', text: newline, offset: prefix.length },
+				{ kind: 'directive', text: '#Const', offset: prefix.length + newline.length }
+			]);
+		}
+	}
+});
+
+test('local XML recognition does not imply protection of unsupported parent XML', () => {
+	assert.deepEqual(tokenize('<outer><child/></outer>'), [
+		{ kind: 'other', text: '<', offset: 0 },
+		{ kind: 'word', text: 'outer', offset: 1 },
+		{ kind: 'other', text: '>', offset: 6 },
+		{ kind: 'xmlEmptyElement', text: '<child/>', offset: 7 },
+		{ kind: 'other', text: '<', offset: 15 },
+		{ kind: 'other', text: '/', offset: 16 },
+		{ kind: 'word', text: 'outer', offset: 17 },
+		{ kind: 'other', text: '>', offset: 22 }
+	]);
 });
 
 test('CRLF is one newline token; standalone CR and LF remain distinct', () => {
