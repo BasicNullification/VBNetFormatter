@@ -56,7 +56,7 @@ Keep the root README focused on the project overview, current capabilities and h
 
 ## Development milestones
 
-**Current milestone — Foundation (0.1):** expand lossless tokenization and preservation coverage, and validate the extension in VS Code and the Visual Studio 2026 project entry point. Syntax coverage and host verification remain incomplete; the formatter deliberately leaves source unchanged.
+**Current milestone — Foundation (0.1):** establish the [bounded lexical baseline](foundation.md), finish its opaque XML comment/CDATA/empty-element subsets, and validate the extension in VS Code and the Visual Studio 2026 project entry point. General XML and interpolation expressions remain in Advanced Syntax (0.5). XML recognition, final readiness review and host verification remain incomplete; the formatter deliberately leaves source unchanged.
 
 **Upcoming milestone — Indentation (0.2):** introduce conservative indentation for supported declarations, member bodies and control-flow blocks, including nesting, incomplete code, and tabs versus spaces. Add source-changing rules only with explicit safety and regression coverage after foundation verification.
 
