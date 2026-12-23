@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'backslash pairs inside single-quoted interpolation formats',
+		source: "\uFEFFDim s = $\"😀 {café:0.00 'kg\\%'} {row![\u{10400}２],-20:'HH\\:mm'}\"\r\nDim x = $\"{name:'\\é'}\"\u2028Dim y = $\"{name:'open\\\n"
+	},
+	{
 		name: 'double-quoted interpolation formats and incomplete delimiters',
 		source: '\uFEFFDim s = $"😀 {café:0.00 ""kg""} {row![\u{10400}２],-20:""at"" HH:mm}"\r\nDim x = $"{name:""é""}"\u2028Dim y = $"{name:""open\n'
 	},
@@ -3501,30 +3505,7 @@ test('single-quoted format literals accept empty and adjacent segments and prese
 });
 
 test('unsupported quoted format contents and malformed preceding clauses retain whole-candidate fallback', () => {
-	for (const character of [
-		'"',
-		'\\',
-		'{',
-		'}',
-		'é',
-		'２',
-		'😀',
-		'\uD800',
-		'\uDC00',
-		'\u2018',
-		'\u2019',
-		'\u201C',
-		'\u201D',
-		'\u0301',
-		'\uFEFF',
-		'\u200B',
-		'\u0085',
-		'\v',
-		'\f',
-		'\0',
-		'\x1F',
-		'\x7F'
-	]) {
+	for (const character of ['"', '{', '}', 'é', '２', '😀', '\uD800', '\uDC00', '\u2018', '\u2019', '\u201C', '\u201D', '\u0301', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '\0', '\x1F', '\x7F']) {
 		for (const contents of [character, 'kg' + character, character + 'units']) {
 			const source = '$"{good:0.00} {row!Name,-10:\'' + contents + '\'}"';
 			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
@@ -3674,6 +3655,113 @@ test('double-quoted formats leave ordinary strings, comments and attached type c
 		{ kind: 'string', text: literal.slice(1), offset: 5 }
 	]);
 	assert.deepEqual(tokenize('"""kg"""'), [{ kind: 'string', text: '"""kg"""', offset: 0 }]);
+});
+
+test('single-quoted formats retain bounded backslash pairs on supported holes and alignments', () => {
+	const pairs = Array.from({ length: 95 }, (_, index) => String.fromCharCode(index + 32)).filter((part) => !/["'{}]/.test(part));
+	for (const expression of ['name', '[Class]', 'café', '\u{10400}２', 'customer.[Address].City', 'row!Name', '[row]![名].Value']) {
+		for (const alignment of ['', ',10', ',\t-0010\u2003']) {
+			for (const part of pairs) {
+				const source = '$"{' + expression + alignment + ":0.00 'kg\\" + part + '\'}"';
+				assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			}
+		}
+	}
+});
+
+test('quoted backslash pairs remain raw across repeated, adjacent and mixed format segments', () => {
+	for (const format of ["'\\n\\r\\t'", "'\\\\'", "'\\\\\\%'", "'\\%'".repeat(2000), "'\\%'0.00'\\?'", '\'\\%\'""kg""\\%', "'\u00A0\\%\t'"]) {
+		const source = '$"{{text}} ""{name:' + format + '}"" {other,10:C}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+	for (const count of [1, 2, 3, 4, 99, 100]) {
+		const source = '$"{name:\'' + '\\'.repeat(count) + '\'}"';
+		if (count % 2 === 0) assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+		else assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('unsupported pairs in single-quoted formats retain whole-candidate fallback', () => {
+	for (const part of [
+		'"',
+		"'",
+		'{',
+		'}',
+		'\t',
+		'\u00A0',
+		'\u2003',
+		'é',
+		'２',
+		'😀',
+		'\uD800',
+		'\uDC00',
+		'\u2018',
+		'\u2019',
+		'\u201C',
+		'\u201D',
+		'\u0301',
+		'\uFEFF',
+		'\u200B',
+		'\u0085',
+		'\v',
+		'\f',
+		'\0',
+		'\x1F',
+		'\x7F'
+	]) {
+		for (const contents of ['\\' + part, 'kg\\' + part, '\\' + part + 'units']) {
+			const source = '$"{good:N2} {row!Name,-10:\'' + contents + '\'}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const expression of ['', 'row! Name', 'obj.', 'F()', 'name$', 'name,+ 10', 'name,1_0', 'name,10,20']) {
+		const source = '$"{' + expression + ":'kg\\%'}\"";
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+	const doubleQuoted = '$"{name:""kg\\%""}"';
+	assert.deepEqual(tokenize(doubleQuoted), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(doubleQuoted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+});
+
+test('single-quoted backslash pairs recover at EOF and physical newlines', () => {
+	for (const source of ['$"{name:\'\\', '$"{name:\'kg\\%', "$\"{name:'kg\\%'", "$\"{name:'kg\\%'}", '$"{good:N2} {name:\'\\']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const prefix = source + newline;
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(prefix + tail), [...tokenize(prefix), ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length }))]);
+			const interrupted = source + newline + 'kg\'}"';
+			assert.deepEqual(tokenize(interrupted), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(interrupted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('single-quoted backslash pairs preserve UTF-16 offsets and adjacent tokens', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301,\u2003-0010 :0.00 \'kg\\%\'}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const tail of ['\r\n', '\r', '\n', '\u2028', '\u2029', ' + 42UL', " _ 'comment\r\n", '$"{other:\'kg\\%\'}"']) {
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'interpolatedString', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + literal.length }))]);
+	}
+});
+
+test('single-quoted backslash pair recognition leaves opaque text and prefix precedence intact', () => {
+	const literal = '$"{name:\'kg\\%\'}"';
+	for (const [source, kind] of [
+		['"' + literal.replaceAll('"', '""') + '"', 'string'],
+		["'" + literal, 'comment'],
+		['REM ' + literal, 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name' + literal), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: literal.slice(1), offset: 5 }
+	]);
 });
 
 test('incomplete interpolation formats recover at EOF and every physical newline', () => {

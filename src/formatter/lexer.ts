@@ -119,6 +119,11 @@ export function tokenize(source: string): Token[] {
 									// Scan a bounded literal segment without interpreting its contents.
 									while (end < source.length && source.charAt(end) !== "'") {
 										const part = source.charAt(end);
+										if (part === '\\' && /[\x20-\x7E]/.test(source.charAt(end + 1)) && !/["'{}]/.test(source.charAt(end + 1))) {
+											// Keep bounded pairs raw without changing quoted delimiter handling.
+											end += 2;
+											continue;
+										}
 										if ((!/[\x20-\x7E]/.test(part) && !whitespace.test(part)) || /["\\{}]/.test(part)) break interpolation;
 										end++;
 									}
