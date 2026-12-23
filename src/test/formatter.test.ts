@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'interpolation format escapes and incomplete escape pairs',
+		source: '\uFEFFDim s = $"😀 {café:0.00\\%} {row![\u{10400}２],\u2003-20:HH\\:mm} {name:0\\\\}"\r\nDim x = $"{name:0\\é}"\u2028Dim y = $"{name:0.00\\\n'
+	},
+	{
 		name: 'interpolation format whitespace and incomplete formats',
 		source: '\uFEFFDim s = $"😀 {café: 0.00 % } {row![\u{10400}２],\u2003-20:yyyy\u00A0MM\tdd} {hours:HH:mm ss}"\r\nDim x = $"{name: \u2003}"\u2028Dim y = $"{name:0.00\t\n'
 	},
@@ -3103,7 +3107,7 @@ test('unsupported format text and malformed preceding clauses retain whole-candi
 		'"N2"',
 		'""N2""',
 		"'N2'",
-		'\\N2',
+		'\\é',
 		'Ｎ2',
 		'N２',
 		'é',
@@ -3192,7 +3196,6 @@ test('unsupported punctuation and format characters roll back the entire interpo
 		'|',
 		'~',
 		'`',
-		'\\',
 		'"',
 		"'",
 		'{',
@@ -3345,6 +3348,123 @@ test('format whitespace leaves opaque contents, prefix precedence and ordinary w
 		{ kind: 'number', text: '0.00', offset: 0 },
 		{ kind: 'whitespace', text: '\u2003\t', offset: 4 },
 		{ kind: 'other', text: '%', offset: 6 }
+	]);
+});
+
+test('bounded format escapes retain raw character pairs on supported names and alignments', () => {
+	for (const expression of ['name', '[Class]', 'café', '\u{10400}２', 'customer.[Address].City', 'row!Name', '[row]![名].Value']) {
+		for (const alignment of ['', ',10', ',\t-0010\u2003']) {
+			for (const character of ['0', 'A', 'z', '#', '%', '.', ',', ':', ';', '/', '+', '-', '\\', ' ', '_', '(', ')', '?', '!', '$', '&', '@', '*', '=', '<', '>', '^', '|', '~', '`', '[', ']']) {
+				const format = '\\' + character;
+				for (const contents of [format, '0.00' + format, '\u2003' + format + '\tHH\\:mm']) {
+					const source = '$"{' + expression + alignment + ':' + contents + '}"';
+					assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+				}
+			}
+		}
+	}
+});
+
+test('format escape pairing respects consecutive backslashes and mixed outer escapes', () => {
+	for (const format of ['0.00\\%', 'HH\\:mm', '\\(0.00\\)', '\\\\', '\\\\\\#', '\\n\\r\\t', '\\?\\!\\_', '\\\\'.repeat(2000)]) {
+		const source = '$"{{text}} ""{name:' + format + '}"" {plain} {other,10:C}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+	for (const count of [1, 2, 3, 4, 5, 6]) {
+		const source = '$"{name:' + '\\'.repeat(count) + '}"';
+		if (count % 2 === 0) assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+		else assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('unsupported escaped delimiters, Unicode and controls retain whole-candidate fallback', () => {
+	for (const character of [
+		'"',
+		"'",
+		'{',
+		'}',
+		'é',
+		'２',
+		'😀',
+		'\uD800',
+		'\uDC00',
+		'\u2018',
+		'\u201D',
+		'\u0301',
+		'\uFEFF',
+		'\u200B',
+		'\u00A0',
+		'\u2003',
+		'\u3000',
+		'\t',
+		'\u0085',
+		'\v',
+		'\f',
+		'\0',
+		'\x1F',
+		'\x7F'
+	]) {
+		for (const contents of ['\\' + character, '0.00 \\' + character + ' MM', '\\\\\\' + character]) {
+			const source = '$"{good:0.00} {row!Name,-10:' + contents + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const hole of ['name:', 'row! Name:\\#', 'F():\\#', 'name,+ 10:\\#', 'name,1_0:\\#', 'name\\?:0', 'name,10,20:\\#']) {
+		const source = '$"{' + hole + '}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('format escapes recover at EOF and every physical newline without escaping line terminators', () => {
+	for (const source of ['$"{name:\\', '$"{name:0.00\\', '$"{name:HH\\:', '$"{name:HH\\:mm}', '$"{good:0\\%} {name:\\']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+			const interrupted = source + newline + 'mm}"';
+			assert.deepEqual(tokenize(interrupted), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(interrupted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('format escapes preserve UTF-16 offsets and adjacent token boundaries', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301,\u2003-0010 :0.00\\%\t\\\\}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const tail of ['\r\n', '\r', '\n', '\u2028', '\u2029', ' + 42UL', " _ 'comment\r\n", '$"{other:HH\\:mm}"']) {
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'interpolatedString', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + literal.length }))]);
+	}
+});
+
+test('format escapes leave opaque contents, prefix precedence and ordinary backslashes intact', () => {
+	for (const [source, kind] of [
+		['"$""{name:0\\%}"""', 'string'],
+		['\'$"{name:HH\\:mm}"', 'comment'],
+		['REM $"{name:\\\\}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{other:0\\%}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{other:0\\%}"', offset: 5 }
+	]);
+	assert.deepEqual(tokenize('10\\2'), [
+		{ kind: 'number', text: '10', offset: 0 },
+		{ kind: 'other', text: '\\', offset: 2 },
+		{ kind: 'number', text: '2', offset: 3 }
 	]);
 });
 

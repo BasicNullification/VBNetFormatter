@@ -109,7 +109,13 @@ export function tokenize(source: string): Token[] {
 							end++;
 							const formatStart = end;
 							// Keep a bounded raw format subset; do not interpret type-specific codes.
-							while (/[A-Za-z0-9.,#%;:/+\-]/.test(source.charAt(end)) || whitespace.test(source.charAt(end))) end++;
+							while (end < source.length) {
+								if (/[A-Za-z0-9.,#%;:/+\-]/.test(source.charAt(end)) || whitespace.test(source.charAt(end))) end++;
+								else if (source.charAt(end) === '\\' && /[\x20-\x7E]/.test(source.charAt(end + 1)) && !/["'{}]/.test(source.charAt(end + 1))) {
+									// Retain escape pairs raw; quotes and braces need separate delimiter handling.
+									end += 2;
+								} else break;
+							}
 							if (end === formatStart) break;
 						}
 						if (source.charAt(end) !== '}') break;
