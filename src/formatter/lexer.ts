@@ -124,6 +124,16 @@ export function tokenize(source: string): Token[] {
 									}
 									if (source.charAt(end) !== "'") break interpolation;
 									end++;
+								} else if (source.charAt(end) === '"' && source.charAt(end + 1) === '"') {
+									// Each format delimiter is a doubled ASCII quote in VB source.
+									end += 2;
+									while (end < source.length && source.charAt(end) !== '"') {
+										const part = source.charAt(end);
+										if ((!/[\x20-\x7E]/.test(part) && !whitespace.test(part)) || /[\\{}]/.test(part)) break interpolation;
+										end++;
+									}
+									if (source.charAt(end) !== '"' || source.charAt(end + 1) !== '"') break interpolation;
+									end += 2;
 								} else break;
 							}
 							if (end === formatStart) break;
