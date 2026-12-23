@@ -3,6 +3,9 @@
 		<File Path="AGENTS.md" />
 		<File Path="ROADMAP.md" />
 		<File Path="README.md" />
+		<File Path="docs/README.md" />
+		<File Path="docs/development.md" />
+		<File Path="docs/tokenizer.md" />
 	</Folder>
 	<Project Path="VBNetFormatter.esproj">
 		<Build />

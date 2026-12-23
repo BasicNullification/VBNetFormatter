@@ -1,0 +1,35 @@
+# Technical documentation
+
+[Project overview](../README.md)
+
+VB.NET Formatter is a TypeScript extension with a standalone formatting engine and a lossless tokenizer. This documentation covers the implementation, supported syntax and development workflow.
+
+## Architecture and current status
+
+The VS Code provider registers for the `vb` language mode, passes document text and indentation options to the engine, and returns no edits when the output is unchanged or the request is cancelled. The engine currently returns the original source unchanged; source-changing formatting rules have not been implemented.
+
+The tokenizer is being developed independently of the provider. It groups supported lexical shapes while preserving raw text and UTF-16 offsets. It does not resolve names, evaluate expressions or validate complete VB.NET syntax. Token recognition alone does not establish a safe formatting boundary.
+
+The engine remains independent of VS Code, with no runtime npm dependencies. Changes should preserve semantics, literals, comments, XML contents, Unicode and line endings, and leave ambiguous syntax unchanged. See the [implementation principles](development.md#implementation-principles).
+
+## Guides and references
+
+| Document                            | Contents                                                                                                         |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| [Development guide](development.md) | Prerequisites, build commands, project structure, contribution principles and manual host validation.            |
+| [Tokenizer reference](tokenizer.md) | Supported lexical subsets, token boundaries, fallback behavior, limitations and VB.NET specification references. |
+
+Useful starting points:
+
+- [Build and run](development.md#build-and-run) the extension locally.
+- Review the [project structure](development.md#project-structure) before changing the implementation.
+- Check [syntax coverage](tokenizer.md#contents) before extending a tokenizer rule.
+- Run the [validation and host smoke tests](development.md#validation-and-host-smoke-tests) when assessing changes.
+
+## Validation boundaries
+
+Automated tests cover source reconstruction, token offsets, recovery boundaries and no-op/idempotent formatting. Preservation fixtures include unsupported syntax; passing those fixtures does not imply syntax recognition. VS Code activation, coexistence with other extensions and Visual Studio 2026 project loading/build still require the documented manual checks.
+
+## Keeping documentation organized
+
+Keep the root README focused on the user-facing overview and current capabilities. Keep this page as a concise technical overview and index. Add detailed behavior to the relevant supporting guide, and link new guides here so readers have one place to start. See the [documentation guidance](development.md#documentation-changes).
