@@ -19,6 +19,7 @@ The engine remains independent of VS Code, with no runtime npm dependencies. Cha
 | [Development guide](development.md)          | Prerequisites, build commands, project structure, contribution principles and manual host validation.            |
 | [Tokenizer reference](tokenizer.md)          | Supported lexical subsets, token boundaries, fallback behavior, limitations and VB.NET specification references. |
 | [Foundation acceptance scope](foundation.md) | Coverage review, remaining bounded XML requirements, deferred contexts and completion gates.                     |
+| [Host validation record](host-validation.md) | Reusable VB smoke fixture, host observations and outstanding verification.                                       |
 
 Useful starting points:
 

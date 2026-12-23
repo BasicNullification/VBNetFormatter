@@ -42,6 +42,8 @@ The automated suite checks exact source reconstruction, contiguous UTF-16 token 
 
 Host smoke tests still need to be run; successful unit tests do not verify extension activation or compatibility with other extensions:
 
+Use the [reusable fixture and host validation record](host-validation.md#reusable-vs-code-fixture) to record actual results and outstanding checks.
+
 1. Run `npm ci`, `npm run check` and `npm test`. The test command also builds `dist/extension.js`.
 2. In VS Code stable, press F5 using **Run VB.NET Formatter**. In the Extension Development Host, open a `.vb` file and confirm its language mode is **Visual Basic** (`vb`).
 3. Choose **Format Document With...**, select **VB.NET Formatter**, and confirm the document stays unchanged. Use **Developer: Show Running Extensions** to confirm activation and check the Debug Console for errors.
