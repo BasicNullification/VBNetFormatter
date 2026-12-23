@@ -7,6 +7,7 @@ import { formatDocument } from '../formatter/formatter';
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
+	{ name: 'bounded empty XML elements and unsupported attributes', source: '\uFEFFDim café = <Node_1.a-b \t/>\r\n<a/><!--text--><![CDATA[text]]>\u2028<名/>\n<a attr="text"/>\r<a\n/>' },
 	{
 		name: 'bounded CDATA and incomplete XML sections',
 		source: '\uFEFFDim x = <![CDATA[ "REM" <%= value %> \u2003]]>\r\n<![CDATA[]]> + <!--text-->\u2028<![CDATA[café]]>\n<![CDATA[open\rDim y = 42UL'
@@ -346,6 +347,119 @@ test('CDATA-looking text remains opaque in strings, VB/XML comments and interpol
 	for (const source of ['<a/>', '<?xml version="1.0"?>', 'a <= b', '<![CDATA[text\n]]>']) {
 		assert.equal(
 			tokenize(source).some((token) => token.kind === 'xmlCdata'),
+			false
+		);
+	}
+});
+
+test('empty XML elements retain bounded ASCII names and XML space/tab padding', () => {
+	for (const name of ['a', 'A', '_', '_0', 'Class', 'xml', 'Name_123', 'a.b-c', 'a..--__', 'a'.repeat(10000)]) {
+		for (const space of ['', ' ', '\t', ' \t  \t', ' '.repeat(1000)]) {
+			const source = '<' + name + space + '/>';
+			assert.deepEqual(tokenize(source), [{ kind: 'xmlEmptyElement', text: source, offset: 0 }]);
+		}
+	}
+	for (const character of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_') {
+		const source = '<' + character + '/>';
+		assert.deepEqual(tokenize(source), [{ kind: 'xmlEmptyElement', text: source, offset: 0 }]);
+	}
+	for (const character of 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-') {
+		const source = '<a' + character + '/>';
+		assert.deepEqual(tokenize(source), [{ kind: 'xmlEmptyElement', text: source, offset: 0 }]);
+	}
+});
+
+test('empty XML elements preserve adjacent tokens and exact UTF-16 offsets', () => {
+	const literal = '<Node.a-b_1 \t/>';
+	for (const prefix of ['', '\uFEFF', '😀', 'Dim café = ', '\u{10400}２ = ', '42UL+', '[名] & ']) {
+		for (const tail of ['/>', 'extra', '<Next/>', '<!--text-->', '<![CDATA[text]]>', ' + 42UL', 'c', "'comment", ' _\r\n']) {
+			assert.deepEqual(tokenize(prefix + literal + tail), [
+				...tokenize(prefix),
+				{ kind: 'xmlEmptyElement', text: literal, offset: prefix.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length + literal.length }))
+			]);
+		}
+	}
+	assert.deepEqual(tokenize('a<b/>'), [
+		{ kind: 'word', text: 'a', offset: 0 },
+		{ kind: 'xmlEmptyElement', text: '<b/>', offset: 1 }
+	]);
+});
+
+test('unsupported empty XML elements retain opening-angle fallback', () => {
+	for (const source of [
+		'</>',
+		'<1a/>',
+		'<.a/>',
+		'<-a/>',
+		'< a/>',
+		'<a / >',
+		'<a//>',
+		'<a>',
+		'<a></a>',
+		'</a>',
+		'<ns:a/>',
+		'<a:b:c/>',
+		'<a attr="text"/>',
+		'<a attr=1/>',
+		'<a <%= x %>/>',
+		'<<%= x %>/>',
+		'<a$/>',
+		'<a!/>',
+		'<[a]/>',
+		'<a?/>'
+	]) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+	for (const part of ['é', '名', '😀', '\uD800', '\uDC00', '\u0301', '\u2018', '\u2019', '\u201C', '\u201D', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '\0', '\x1F', '\x7F']) {
+		for (const source of ['<' + part + '/>', '<a' + part + '/>', '<a ' + part + '/>']) {
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const space of ['\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		const source = '<a' + space + '/>';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('empty XML elements recover at EOF and every physical newline', () => {
+	for (const source of ['<', '<a', '<Name_1.a-b', '<a ', '<a\t', '<a/', '<a /', '<a / ', '<a attr="', '<ns:']) {
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const prefix = source + newline;
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(prefix + tail), [...tokenize(prefix), ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + prefix.length }))]);
+			const interrupted = prefix + '/>';
+			assert.deepEqual(tokenize(interrupted), [{ kind: 'other', text: '<', offset: 0 }, ...tokenize(interrupted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+		assert.deepEqual(tokenize('<a/>' + newline + '<Next/>'), [
+			{ kind: 'xmlEmptyElement', text: '<a/>', offset: 0 },
+			{ kind: 'newline', text: newline, offset: 4 },
+			{ kind: 'xmlEmptyElement', text: '<Next/>', offset: 4 + newline.length }
+		]);
+	}
+});
+
+test('empty-element-looking text remains opaque in existing literal and comment tokens', () => {
+	for (const [source, kind] of [
+		['"<a/>"', 'string'],
+		['\u201C<a/>\u201D', 'string'],
+		["'<a/>", 'comment'],
+		['\u2018<a/>', 'comment'],
+		['\u2019<a/>', 'comment'],
+		['REM <a/>', 'comment'],
+		['<!-- <a/> -->', 'xmlComment'],
+		['<![CDATA[<a/>]]>', 'xmlCdata'],
+		['$"<a/> {name}"', 'interpolatedString'],
+		['$"{name:\'<a/>\'}"', 'interpolatedString']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	for (const source of ['<?xml version="1.0"?>', 'a <= b', '<a\n/>', '<a attr="<b/>"/>']) {
+		assert.equal(
+			tokenize(source).some((token) => token.kind === 'xmlEmptyElement'),
 			false
 		);
 	}

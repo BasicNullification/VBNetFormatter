@@ -15,12 +15,12 @@ The 2026-12-22 review examined `src/formatter/lexer.ts`, the [regression suite](
 | Ordinary literals | Documented string/character, integer/fraction/exponent/suffix and date/time shapes. | Recognition and malformed/incomplete fallback tests exist; value/range validation is excluded. |
 | Directives | Region, conditional constant/branch, external source/checksum and warning headers. | Header recognition, BOM and recovery tests exist; arguments, nesting and branch evaluation are excluded. |
 | Interpolation | Single-line text, name/member/dictionary holes, alignment and the documented raw format subset. | Recognition, whole-candidate fallback, offsets and opaque-content tests exist; general expressions and multiline interpolation are excluded. |
-| XML | The bounded opaque forms specified below. | Bounded single-line XML comments and CDATA have recognition/fallback tests. Empty elements remain unimplemented; their current fixtures establish preservation only. |
+| XML | The bounded opaque forms specified below. | Bounded single-line XML comments, CDATA and empty elements have individual recognition/fallback tests. Combined readiness review remains open; broader XML has preservation coverage only. |
 | Host compatibility | VS Code activation/coexistence and Visual Studio 2026 loading/build. | Unverified; shared launch files and successful TypeScript builds are insufficient evidence. |
 
 The detailed character sets, supported boundaries and limitations in the [tokenizer reference](tokenizer.md#contents) define the existing baseline. Additional numeric forms, Unicode boundary extensions, directive semantics and interpolation expression support are not prerequisites for closing the foundation tokenizer topic. They require separate scope decisions and regression coverage.
 
-XML checkpoint (2026-12-22): `npm run check` and `npm test` pass (452 tests including build). Assertions verify opaque single-line comments and CDATA, delimiters, unsupported/incomplete fallback, exact offsets, adjacency and every physical newline. The original 438-test scope review above predates these implementations. Empty elements, final readiness review and host checks remain open. See the implemented [XML comment subset](tokenizer.md#xml-comments) and [CDATA subset](tokenizer.md#cdata-sections).
+XML checkpoint (2026-12-22): `npm run check` and `npm test` pass (459 tests including build). Individual assertions verify opaque single-line comments and CDATA plus bounded empty elements, delimiters, unsupported/incomplete fallback, exact offsets, adjacency and every physical newline. The original 438-test scope review above predates these implementations. Combined cross-syntax readiness review and host checks remain open. See the implemented [XML comment subset](tokenizer.md#xml-comments), [CDATA subset](tokenizer.md#cdata-sections) and [empty-element subset](tokenizer.md#empty-xml-elements).
 
 ## Remaining XML acceptance scope
 

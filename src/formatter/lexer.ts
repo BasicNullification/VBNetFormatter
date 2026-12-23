@@ -13,6 +13,7 @@ export type TokenKind =
 	| 'comment'
 	| 'xmlComment'
 	| 'xmlCdata'
+	| 'xmlEmptyElement'
 	| 'bracketedIdentifier'
 	| 'number'
 	| 'word'
@@ -81,6 +82,17 @@ export function tokenize(source: string): Token[] {
 				const part = source.charAt(end);
 				if (!/[\x20-\x7E]/.test(part) && !whitespace.test(part)) break;
 				end++;
+			}
+		} else if (ch === '<' && /[A-Za-z_]/.test(source.charAt(index + 1))) {
+			// Recognize only a complete unprefixed empty element, without attributes.
+			kind = 'other';
+			index++;
+			let end = index + 1;
+			while (/[A-Za-z0-9_.-]/.test(source.charAt(end))) end++;
+			while (/[ \t]/.test(source.charAt(end))) end++;
+			if (source.slice(end, end + 2) === '/>') {
+				kind = 'xmlEmptyElement';
+				index = end + 2;
 			}
 		} else if (ch === '$' && source.charAt(index + 1) === '"') {
 			// Commit only to complete interpolation with supported holes. On failure,
