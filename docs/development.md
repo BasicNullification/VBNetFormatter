@@ -54,6 +54,12 @@ The shared `.vscode/launch.json` and `.vscode/tasks.json` provide the F5 launch 
 
 Keep the root README focused on the project overview, current capabilities and how to try it. Keep the [documentation hub](README.md) as a concise technical overview and index of supporting guides. Put tokenizer rules, supported boundaries, fallback cases and syntax limitations in the [tokenizer reference](tokenizer.md). Keep build instructions and host validation here. Link new guides from the hub, and link external references to the relevant section fragment whenever available.
 
-## Next development step
+## Development milestones
 
-Complete the host smoke tests and take whitespace in interpolation format text as the next tokenizer slice. Continue expanding lossless tokenization one syntax construct at a time before implementing indentation.
+**Current milestone — Foundation (0.1):** expand lossless tokenization and preservation coverage, and validate the extension in VS Code and the Visual Studio 2026 project entry point. Syntax coverage and host verification remain incomplete; the formatter deliberately leaves source unchanged.
+
+**Upcoming milestone — Indentation (0.2):** introduce conservative indentation for supported declarations, member bodies and control-flow blocks, including nesting, incomplete code, and tabs versus spaces. Add source-changing rules only with explicit safety and regression coverage after foundation verification.
+
+Track completion through the [GitHub milestones](https://github.com/BasicNullification/VBNetFormatter/milestones). Each milestone groups broad outcome-based issues with acceptance checklists. Its percentage reflects completed issues, not estimated effort or individual checklist items. Update those checklists at meaningful checkpoints and close an issue only when its acceptance criteria are implemented and verified. Keep partial work and unverified host checks open; avoid duplicate milestone issues for individual slices unless a separate deliverable is needed.
+
+Update this section when milestone status or scope changes. Keep individual development slices and immediate next steps in the local `ROADMAP.md`; they do not require changes to this guide.

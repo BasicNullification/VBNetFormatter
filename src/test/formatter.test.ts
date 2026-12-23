@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'interpolation format whitespace and incomplete formats',
+		source: '\uFEFFDim s = $"😀 {café: 0.00 % } {row![\u{10400}２],\u2003-20:yyyy\u00A0MM\tdd} {hours:HH:mm ss}"\r\nDim x = $"{name: \u2003}"\u2028Dim y = $"{name:0.00\t\n'
+	},
+	{
 		name: 'interpolation format punctuation and incomplete custom formats',
 		source: '\uFEFFDim s = $"😀 {café:#,##0.00} {row![\u{10400}２],\u2003-20:yyyy-MM-dd} {hours:HH:mm:ss}"\r\nDim x = $"{name:0.00\\x}"\u2028Dim y = $"{name:0.00\n'
 	},
@@ -3043,7 +3047,7 @@ test('interpolation format clauses preserve ASCII alphanumeric codes on supporte
 	}
 });
 
-test('format clauses allow Zs and tab padding before the colon but preserve format whitespace as unsupported', () => {
+test('format clauses preserve every Zs separator and tab before and after the colon', () => {
 	for (const space of [
 		' ',
 		'\t',
@@ -3068,9 +3072,9 @@ test('format clauses allow Zs and tab padding before the colon but preserve form
 		for (const expression of ['name', 'row![Name],-10']) {
 			const source = '$"{' + expression + space + ':N2}"';
 			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
-			for (const format of [space + 'N2', 'N2' + space, 'N' + space + '2']) {
-				const unsupported = '$"{' + expression + ':' + format + '}"';
-				assert.deepEqual(tokenize(unsupported), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(unsupported.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+			for (const format of [space + 'N2', 'N2' + space, 'N' + space + '2', space, space.repeat(3), '0.00' + space + '%', 'yyyy' + space + 'MM' + space + 'dd']) {
+				const formatted = '$"{' + expression + ':' + format + '}"';
+				assert.deepEqual(tokenize(formatted), [{ kind: 'interpolatedString', text: formatted, offset: 0 }]);
 			}
 		}
 	}
@@ -3204,11 +3208,7 @@ test('unsupported punctuation and format characters roll back the entire interpo
 		'\u0085',
 		'\v',
 		'\f',
-		'\0',
-		' ',
-		'\t',
-		'\u00A0',
-		'\u2003'
+		'\0'
 	]) {
 		for (const format of [character + '0.00', '#,##0' + character, 'HH:' + character + 'mm']) {
 			const source = '$"{good:0.00} {row!Name,-10:' + format + '}"';
@@ -3265,6 +3265,86 @@ test('format punctuation leaves opaque contents, prefix precedence and ordinary 
 		{ kind: 'number', text: '0.00', offset: 0 },
 		{ kind: 'other', text: ',', offset: 4 },
 		{ kind: 'number', text: '10', offset: 5 }
+	]);
+});
+
+test('format whitespace stays raw across supported names, alignments and escaped outer text', () => {
+	for (const expression of ['name', '[Class]', 'café', '\u{10400}２', 'customer.[Address].City', 'row!Name', '[row]![名].Value']) {
+		for (const alignment of ['', ',10', ',\t-0010\u2003']) {
+			for (const format of [' 0.00 % ', 'yyyy MM dd', 'HH:mm:ss\tzzz', '\u00A0#,##0.00\u3000', '\t \u2003', ' '.repeat(2000)]) {
+				const source = '$"{{text}} ""{' + expression + alignment + ':' + format + '}"" {plain} {other,10:N2}"';
+				assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			}
+		}
+	}
+});
+
+test('format whitespace does not relax name or alignment syntax or allow empty formats', () => {
+	for (const hole of ['name:', 'name,10:', ': ', 'row! Name: ', 'obj. : ', 'name,+ 10: ', 'name,1 0: ', 'name,\t: ', 'name,1_0: ', 'name$: ', 'F(): ', '[bad name]: ']) {
+		const source = '$"{' + hole + '}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('unsupported contents after format whitespace retain whole-candidate fallback', () => {
+	for (const character of ['\\', '"', "'", '{', '?', '(', ')', 'é', '２', '😀', '\uD800', '\u0301', '\uFEFF', '\u200B', '\u0085', '\v', '\f', '\0']) {
+		for (const format of [' \t' + character, 'yyyy\u2003' + character + '\tMM', '0.00 % ' + character]) {
+			const source = '$"{good:yyyy MM dd} {row!Name,-10:' + format + '}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('whitespace-bearing interpolation formats recover at EOF and every physical newline', () => {
+	for (const source of ['$"{name: ', '$"{name: \t\u2003', '$"{name:yyyy MM dd ', '$"{name,-10:0.00 %\t', '$"{name: }', '$"{name: } {other: ']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+			const interrupted = source + newline + 'MM dd}"';
+			assert.deepEqual(tokenize(interrupted), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(interrupted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('format whitespace preserves UTF-16 offsets and adjacent token boundaries', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301,\u2003-0010 :\u00A0#,##0.00\t%\u3000}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const tail of ['\r\n', '\r', '\n', '\u2028', '\u2029', ' + 42UL', " _ 'comment\r\n", '$"{other:HH mm ss}"']) {
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'interpolatedString', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + literal.length }))]);
+	}
+});
+
+test('format whitespace leaves opaque contents, prefix precedence and ordinary whitespace intact', () => {
+	for (const [source, kind] of [
+		['"$""{name:yyyy MM dd}"""', 'string'],
+		['\'$"{name:0.00 %}"', 'comment'],
+		['REM $"{name: }"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{other:0.00 %}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{other:0.00 %}"', offset: 5 }
+	]);
+	assert.deepEqual(tokenize('0.00\u2003\t%'), [
+		{ kind: 'number', text: '0.00', offset: 0 },
+		{ kind: 'whitespace', text: '\u2003\t', offset: 4 },
+		{ kind: 'other', text: '%', offset: 6 }
 	]);
 });
 
