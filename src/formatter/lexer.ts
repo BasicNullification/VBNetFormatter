@@ -114,6 +114,16 @@ export function tokenize(source: string): Token[] {
 								else if (source.charAt(end) === '\\' && /[\x20-\x7E]/.test(source.charAt(end + 1)) && !/["'{}]/.test(source.charAt(end + 1))) {
 									// Retain escape pairs raw; quotes and braces need separate delimiter handling.
 									end += 2;
+								} else if (source.charAt(end) === "'") {
+									end++;
+									// Scan a bounded literal segment without interpreting its contents.
+									while (end < source.length && source.charAt(end) !== "'") {
+										const part = source.charAt(end);
+										if ((!/[\x20-\x7E]/.test(part) && !whitespace.test(part)) || /["\\{}]/.test(part)) break interpolation;
+										end++;
+									}
+									if (source.charAt(end) !== "'") break interpolation;
+									end++;
 								} else break;
 							}
 							if (end === formatStart) break;

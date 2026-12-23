@@ -8,6 +8,10 @@ import { formatDocument } from '../formatter/formatter';
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{
+		name: 'single-quoted interpolation format segments and incomplete literals',
+		source: "\uFEFFDim s = $\"😀 {café:0.00 'kg'} {row![\u{10400}２],\u2003-20:'at' HH:mm} {name:''}\"\r\nDim x = $\"{name:'é'}\"\u2028Dim y = $\"{name:'open\n"
+	},
+	{
 		name: 'interpolation format escapes and incomplete escape pairs',
 		source: '\uFEFFDim s = $"😀 {café:0.00\\%} {row![\u{10400}２],\u2003-20:HH\\:mm} {name:0\\\\}"\r\nDim x = $"{name:0\\é}"\u2028Dim y = $"{name:0.00\\\n'
 	},
@@ -3106,7 +3110,7 @@ test('unsupported format text and malformed preceding clauses retain whole-candi
 		'{{N2}}',
 		'"N2"',
 		'""N2""',
-		"'N2'",
+		"'N2",
 		'\\é',
 		'Ｎ2',
 		'N２',
@@ -3465,6 +3469,119 @@ test('format escapes leave opaque contents, prefix precedence and ordinary backs
 		{ kind: 'number', text: '10', offset: 0 },
 		{ kind: 'other', text: '\\', offset: 2 },
 		{ kind: 'number', text: '2', offset: 3 }
+	]);
+});
+
+test('single-quoted format literals preserve bounded contents on supported holes and alignments', () => {
+	for (const expression of ['name', '[Class]', 'café', '\u{10400}２', 'customer.[Address].City', 'row!Name', '[row]![名].Value']) {
+		for (const alignment of ['', ',10', ',\t-0010\u2003']) {
+			for (const format of ["'kg'", "0.00 'kg'", "'Date:' yyyy-MM-dd", "'(#,##0.00) %;?!_[]'", "' !#$%&()*+,-./012:;<=>?@AZ[]^_`az|~'", "'" + 'text'.repeat(1000) + "'"]) {
+				const source = '$"{' + expression + alignment + ':' + format + '}"';
+				assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+			}
+		}
+	}
+});
+
+test('single-quoted format literals accept empty and adjacent segments and preserve Zs spaces and tabs', () => {
+	for (const format of ["''", "''''", "'it''s'", "'kg'0.00'unit'", "'x'\\%'y'", "'text'".repeat(2000)]) {
+		const source = '$"{{text}} ""{name:' + format + '}"" {plain} {other,10:C}"';
+		assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+	}
+	for (const space of [' ', '\t', '\u00A0', '\u1680', '\u2000', '\u2001', '\u2002', '\u2003', '\u2004', '\u2005', '\u2006', '\u2007', '\u2008', '\u2009', '\u200A', '\u202F', '\u205F', '\u3000']) {
+		for (const contents of [space, space + 'kg', 'kg' + space, 'k' + space + 'g']) {
+			const source = '$"{row![Name],-10:\'' + contents + '\'}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'interpolatedString', text: source, offset: 0 }]);
+		}
+	}
+});
+
+test('unsupported quoted format contents and malformed preceding clauses retain whole-candidate fallback', () => {
+	for (const character of [
+		'"',
+		'\\',
+		'{',
+		'}',
+		'é',
+		'２',
+		'😀',
+		'\uD800',
+		'\uDC00',
+		'\u2018',
+		'\u2019',
+		'\u201C',
+		'\u201D',
+		'\u0301',
+		'\uFEFF',
+		'\u200B',
+		'\u0085',
+		'\v',
+		'\f',
+		'\0',
+		'\x1F',
+		'\x7F'
+	]) {
+		for (const contents of [character, 'kg' + character, character + 'units']) {
+			const source = '$"{good:0.00} {row!Name,-10:\'' + contents + '\'}"';
+			assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+	for (const expression of ['', 'row! Name', 'obj.', 'F()', 'name$', 'name,+ 10', 'name,1_0', 'name,10,20']) {
+		const source = '$"{' + expression + ":'kg'}\"";
+		assert.deepEqual(tokenize(source), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(source.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+	}
+});
+
+test('single-quoted formats recover at EOF and every physical newline', () => {
+	for (const source of ['$"{name:\'', '$"{name:\'kg', "$\"{name:'kg'", "$\"{name:'kg'}", "$\"{name:'''", '$"{good:0.00} {name:\'open']) {
+		assert.deepEqual(tokenize(source), [
+			{ kind: 'other', text: '$', offset: 0 },
+			{ kind: 'string', text: source.slice(1), offset: 1 }
+		]);
+		for (const newline of ['\r\n', '\r', '\n', '\u2028', '\u2029']) {
+			const tail = '#Const x = 42UL';
+			assert.deepEqual(tokenize(source + newline + tail), [
+				{ kind: 'other', text: '$', offset: 0 },
+				{ kind: 'string', text: source.slice(1), offset: 1 },
+				{ kind: 'newline', text: newline, offset: source.length },
+				...tokenize(tail).map((token) => ({ ...token, offset: token.offset + source.length + newline.length }))
+			]);
+			const interrupted = source + newline + 'kg\'}"';
+			assert.deepEqual(tokenize(interrupted), [{ kind: 'other', text: '$', offset: 0 }, ...tokenize(interrupted.slice(1)).map((token) => ({ ...token, offset: token.offset + 1 }))]);
+		}
+	}
+});
+
+test('single-quoted format literals preserve UTF-16 offsets and adjacent tokens', () => {
+	const literal = '$"😀 {[\u{10400}２]!e\u0301,\u2003-0010 :0.00 \'\u00A0kg\t\'}"';
+	assert.deepEqual(tokenize('\uFEFF' + literal + 'c\u2019x'), [
+		{ kind: 'other', text: '\uFEFF', offset: 0 },
+		{ kind: 'interpolatedString', text: literal, offset: 1 },
+		{ kind: 'word', text: 'c', offset: 1 + literal.length },
+		{ kind: 'comment', text: '\u2019x', offset: 2 + literal.length }
+	]);
+	for (const tail of ['\r\n', '\r', '\n', '\u2028', '\u2029', ' + 42UL', " _ 'comment\r\n", '$"{other:\'kg\'}"']) {
+		assert.deepEqual(tokenize(literal + tail), [{ kind: 'interpolatedString', text: literal, offset: 0 }, ...tokenize(tail).map((token) => ({ ...token, offset: token.offset + literal.length }))]);
+	}
+});
+
+test('quoted format recognition leaves opaque contents, prefix precedence and apostrophe comments intact', () => {
+	for (const [source, kind] of [
+		['"$""{name:0.00 \'kg\'}"""', 'string'],
+		["'$\"{name:'kg'}\"", 'comment'],
+		['REM $"{name:\'kg\'}"', 'comment']
+	] as const) {
+		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
+	}
+	assert.deepEqual(tokenize('name$"{other:\'kg\'}"'), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'typeCharacter', text: '$', offset: 4 },
+		{ kind: 'string', text: '"{other:\'kg\'}"', offset: 5 }
+	]);
+	assert.deepEqual(tokenize("name:'kg'"), [
+		{ kind: 'word', text: 'name', offset: 0 },
+		{ kind: 'other', text: ':', offset: 4 },
+		{ kind: 'comment', text: "'kg'", offset: 5 }
 	]);
 });
 
