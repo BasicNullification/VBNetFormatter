@@ -43,4 +43,23 @@ After the user opened the fixture, the development host became targetable and th
 
 The observed VB.NET Language Support installation is 0.1.21. Its language server was running concurrently. This establishes a basic coexistence result for that extension, not compatibility with every installed extension. The fixture is intentionally incomplete; three source problems appeared after the language server analyzed it. These are not evidence of formatter activation errors.
 
-The shared F5 launch path, Debug Console inspection, ordinary Format Document dispatch to the existing default, CRLF and spaces variants, and cancellation remain unverified. No file edits or settings changes were made through the host. Issue #5 remains open pending those remaining smoke checks; milestone completion remains unchanged. The user's staged files were preserved; this follow-up record is an unstaged addition to the staged document.
+At this checkpoint, the shared F5 launch path, Debug Console inspection, ordinary Format Document, CRLF and spaces variants, and cancellation remained unverified. No file edits or settings changes were made through the host. Issue #5 remained open pending the remaining smoke checks.
+
+## VS Code smoke completion on 2026-12-23
+
+The shared **Run VB.NET Formatter** configuration was selected in the parent workspace. Pressing F5 ran its configured `npm: build` prerequisite and opened a new Extension Development Host with the smoke fixture restored. The parent displayed **Debugging started**, one active session, and restart/stop controls. The host used the same VS Code stable 1.151.1 installation recorded above.
+
+The Debug Console was inspected after launch and again after formatting. It contained Node deprecation warnings **DEP0169** (`url.parse()`) and **DEP0040** (`punycode`), displayed from `extensionHostProcess.js`. No formatter activation exception was observed. The origin of these warnings was not isolated; they are recorded rather than attributed to a particular extension.
+
+| Smoke check | Result |
+| --- | --- |
+| Original fixture, UTF-8/LF, tabs at width 4 | Prior explicit provider invocation left the tab clean and source visibly unchanged, with Visual Basic mode and formatter activation verified. |
+| Disposable fixture, UTF-8/CRLF, spaces at width 2 | Created `dist/host-smoke-crlf.vb` from the tracked fixture with CRLF. Selected **Indent Using Spaces**, width 2, for that editor. Explicitly selecting **VB.NET Formatter** left the tab clean, the uneven text visibly unchanged, and the status bar at **CRLF** and **Spaces: 2**. |
+| Existing default formatter | On a separate valid `dist/host-default.vb`, ordinary **Format Document** completed without a provider prompt, error notification or visible source change. Reopening **Format Document With...** still marked **VB.NET Language Support** as **(default)** and offered **VB.NET Formatter** separately. This verifies the observed default-selection behavior; it does not instrument the other provider's internals. |
+| Concurrent VB extension | VB.NET Language Support 0.1.21 remained active, with its language-server status visible, while our formatter was selectable and invoked successfully. |
+
+The disposable files are local outputs under ignored `dist/`; neither the tracked fixture nor any default formatter or extension enablement setting was changed. Only the disposable CRLF editor's indentation option was changed. The original fixture was selected again at the end. The intentionally incomplete fixture produced source diagnostics from the language tooling; these were separate from Debug Console output.
+
+Validation passed: `npm run check`, `npm test` (465 tests including build), and `git diff --check`. These manual observations cover a small host sample and two option/EOL combinations; they do not establish exact edit arrays, compatibility with every extension, or a complete host matrix. Host cancellation remains unverified and belongs with later cancellation/integration work; it is not inferred from the instantaneous no-op provider.
+
+The [VS Code host topic](https://github.com/BasicNullification/VBNetFormatter/issues/5) is complete for its documented smoke acceptance. Foundation is now 5 of 6 completed issues (83.3%); [Visual Studio 2026 project loading/build](https://github.com/BasicNullification/VBNetFormatter/issues/6) remains open. No source-changing formatter behavior is enabled.

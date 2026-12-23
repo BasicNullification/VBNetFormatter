@@ -40,7 +40,7 @@ Use strict TypeScript and conservative, context-aware tokenization. Preserve sou
 
 The automated suite checks exact source reconstruction, contiguous UTF-16 token offsets, string/comment boundaries, newline token boundaries, and no-op formatting with spaces and tabs. Fixtures include incomplete syntax, Unicode, directives, interpolation and XML. Preservation coverage does not imply that the tokenizer recognizes those constructs.
 
-Host smoke tests still need to be run; successful unit tests do not verify extension activation or compatibility with other extensions:
+Run host smoke tests when assessing host behavior; successful unit tests do not verify extension activation or compatibility with other extensions. The [validation record](host-validation.md#vs-code-smoke-completion-on-2026-12-23) documents the completed VS Code smoke sample and its limits. Visual Studio verification remains pending:
 
 Use the [reusable fixture and host validation record](host-validation.md#reusable-vs-code-fixture) to record actual results and outstanding checks.
 
@@ -58,7 +58,7 @@ Keep the root README focused on the project overview, current capabilities and h
 
 ## Development milestones
 
-**Current milestone — Foundation (0.1):** the [bounded lexical baseline and tokenizer readiness review](foundation.md#readiness-review) are complete. VS Code activation/coexistence and Visual Studio 2026 project loading/build remain unverified and keep this milestone open. General XML and interpolation expressions remain in Advanced Syntax (0.5); the formatter deliberately leaves source unchanged.
+**Current milestone — Foundation (0.1):** the [bounded lexical baseline and tokenizer readiness review](foundation.md#readiness-review) and [VS Code activation/coexistence smoke checks](host-validation.md#vs-code-smoke-completion-on-2026-12-23) are complete. Visual Studio 2026 project loading/build remains unverified and keeps this milestone open. General XML and interpolation expressions remain in Advanced Syntax (0.5); the formatter deliberately leaves source unchanged.
 
 **Upcoming milestone — Indentation (0.2):** introduce conservative indentation for supported declarations, member bodies and control-flow blocks, including nesting, incomplete code, and tabs versus spaces. Add source-changing rules only with explicit safety and regression coverage after foundation verification.
 
