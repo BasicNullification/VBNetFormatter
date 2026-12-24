@@ -27,12 +27,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 
 		// A trailing comment is opaque; nothing else may follow either boundary.
 		if (content.at(-1)?.kind === 'comment') content.pop();
-		if (
-			(state === 'before' || state === 'module') &&
-			content[0]!.kind === 'word' &&
-			(state === 'before' ? ['public', 'friend'] : ['public', 'friend', 'private']).includes(content[0]!.text.toLowerCase())
-		) {
+		if ((state === 'before' || state === 'module' || state === 'class') && content[0]!.kind === 'word' && ['public', 'friend', 'private', 'protected'].includes(content[0]!.text.toLowerCase())) {
 			const modifier = content.shift()!;
+			const access = modifier.text.toLowerCase();
+			if ((state === 'before' && access !== 'public' && access !== 'friend') || (state === 'module' && access === 'protected')) return source;
 			const keyword = content[0];
 			if (keyword?.kind !== 'word' || !(state === 'before' ? ['module', 'class'] : ['sub']).includes(keyword.text.toLowerCase()) || keyword.offset === modifier.offset + modifier.text.length)
 				return source;

@@ -654,7 +654,7 @@ for (const body of [
 	'Inherits Base',
 	'Implements I',
 	'Sub Main(x As Integer)\nEnd Sub',
-	'Public Sub Main()\nEnd Sub',
+	'Public Shared Sub Main()\nEnd Sub',
 	'Property P As Integer',
 	'Structure S\nEnd Structure'
 ]) {
@@ -733,17 +733,17 @@ test('Class Sub indentation preserves names, mixed EOLs, BOM, blank lines and ra
 	}
 });
 
-test('Class Subs reject constructors, modifiers and unsupported signatures after a valid sibling', () => {
+test('Class Subs reject constructors, unsupported modifiers and malformed signatures after a valid sibling', () => {
 	for (const header of [
 		'Sub New()',
 		'Sub nEw()',
 		'Sub [New]()',
 		'Sub [nEw]()',
 		'Shared Sub New()',
-		'Public Sub Main()',
-		'Private Sub Main()',
-		'Friend Sub Main()',
-		'Protected Sub Main()',
+		'Public Public Sub Main()',
+		'Private Private Sub Main()',
+		'Friend Friend Sub Main()',
+		'Protected Protected Sub Main()',
 		'Protected Friend Sub Main()',
 		'Private Protected Sub Main()',
 		'Shared Sub Main()',
@@ -923,7 +923,7 @@ test('Class header modifiers cannot migrate into member or nested declaration co
 	])
 		assert.equal(formatDocument(source), source);
 	for (const modifier of ['Public', 'Friend']) {
-		for (const header of ['Public Sub Main()', 'Friend Sub Main()', 'Private Sub Main()', 'Protected Sub Main()', 'Sub New()', 'Sub [New]()']) {
+		for (const header of ['Public Shared Sub Main()', 'Friend Partial Sub Main()', 'Private Async Sub Main()', 'Protected Friend Sub Main()', 'Sub New()', 'Sub [New]()']) {
 			const source = `  ${modifier} Class C\nSub First()\n' tentative edit\nEnd Sub\n${header}\nEnd Sub\nEnd Class`;
 			assert.equal(formatDocument(source), source);
 		}
@@ -940,6 +940,121 @@ for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I',
 					assert.equal(formatDocument(formatDocument(source, options), options), source);
 				}
 			}
+		}
+	});
+}
+
+for (const modifier of ['Public', 'Friend', 'Private', 'Protected', 'pUbLiC', 'fRiEnD', 'pRiVaTe', 'pRoTeCtEd']) {
+	test(`Class Sub access modifier retains exact output and is idempotent: ${modifier}`, () => {
+		for (const outer of ['Class', 'Public Class', 'Friend Class']) {
+			for (const options of indentationOptions) {
+				const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+				for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+					for (const finalEol of ['', eol]) {
+						const source = `  ${outer} C${eol}' class${eol}\t${modifier}\tSuB [café] ( \t) REM header${eol}' body 😀${eol} End Sub${eol}' after${eol} End Class${finalEol}`;
+						const expected = `${outer} C${eol}${indent}' class${eol}${indent}${modifier}\tSuB [café] ( \t) REM header${eol}${indent.repeat(2)}' body 😀${eol}${indent}End Sub${eol}${indent}' after${eol}End Class${finalEol}`;
+						assert.equal(formatDocument(source, options), expected);
+						assert.equal(formatDocument(expected, options), expected);
+					}
+				}
+			}
+		}
+	});
+}
+
+test('Class Sub modifiers coexist with unmodified siblings and preserve opaque text', () => {
+	const source =
+		'\uFEFF  Friend Class [日本語]\r\nPublic Sub First()\nEnd Sub\rPrivate\tSub [Sub]() REM header\u2028\u2018 body <a/> $"{name}"\u2029 End Sub\n \t\nFriend Sub café()\nEnd Sub\nProtected Sub \u{10400}２()\nEnd Sub\nSub Last()\nEnd Sub\n\tEnd Class\n  REM outside';
+	const expected =
+		'\uFEFFFriend Class [日本語]\r\n    Public Sub First()\n    End Sub\r    Private\tSub [Sub]() REM header\u2028        \u2018 body <a/> $"{name}"\u2029    End Sub\n \t\n    Friend Sub café()\n    End Sub\n    Protected Sub \u{10400}２()\n    End Sub\n    Sub Last()\n    End Sub\nEnd Class\n  REM outside';
+	assert.equal(formatDocument(source), expected);
+	assert.equal(formatDocument(expected), expected);
+	const opaque = (text: string) =>
+		tokenize(text)
+			.filter((token) => token.kind !== 'whitespace')
+			.map(({ kind, text }) => ({ kind, text }));
+	assert.deepEqual(opaque(source), opaque(expected));
+});
+
+test('Class Subs reject combined, repeated and other procedure modifiers', () => {
+	for (const first of ['Public', 'Friend', 'Private', 'Protected']) {
+		for (const second of ['Public', 'Friend', 'Private', 'Protected', 'Shared', 'Async', 'Partial', 'Overloads', 'Overrides', 'Shadows']) {
+			const source = `  Class C\nSub First()\n' tentative edit\nEnd Sub\n${first} ${second} Sub Main()\nEnd Sub\nEnd Class`;
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+		}
+	}
+	for (const header of ['Shared Public Sub Main()', 'Async Private Sub Main()', 'Partial Friend Sub Main()', '[Public] Sub Main()', 'PublicSub Main()', 'Public$ Sub Main()']) {
+		const source = `  Class C\n' tentative edit\n${header}\nEnd Sub\nEnd Class`;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
+test('Class Sub modifiers retain malformed signature, constructor and context exclusions', () => {
+	for (const modifier of ['Public', 'Friend', 'Private', 'Protected']) {
+		for (const signature of [
+			'',
+			'Sub',
+			'Sub Main',
+			'Sub Main(',
+			'Sub Main(x As Integer)',
+			'Sub Main(Of T)()',
+			'Sub Main() Handles x.Click',
+			'Sub Main() Implements I.Main',
+			'Sub Main() extra',
+			'Sub Main() : End Sub',
+			'Sub[Main]()',
+			'[Sub] Main()',
+			'Sub _()',
+			'Sub [unfinished()',
+			'Sub Main$()',
+			'Sub Main(\u3000)',
+			'Sub New()',
+			'Sub nEw()',
+			'Sub [New]()',
+			'Sub [nEw]()',
+			'_\nSub Main()',
+			"'comment\nSub Main()",
+			'\nSub Main()',
+			'\u2003Sub Main()',
+			'\uFEFFSub Main()'
+		]) {
+			const source = `  Class C\nSub First()\nEnd Sub\n${modifier} ${signature}\n' body\nEnd Sub\nEnd Class`;
+			assert.equal(formatDocument(source), source);
+		}
+		for (const contents of [
+			`${modifier} End Class`,
+			`${modifier} Sub Main()\n${modifier} End Sub`,
+			`${modifier} Sub Main()\nSub Nested()\nEnd Sub\nEnd Sub`,
+			`${modifier} Sub Main()\nEnd Module`,
+			`${modifier} Sub Main()\nEnd Class`,
+			`Sub First()\nEnd Sub\n${modifier} Sub Incomplete()`
+		]) {
+			const source = `  Class C\n' tentative edit\n${contents}\nEnd Class`;
+			assert.equal(formatDocument(source), source);
+		}
+		for (const source of [`  ${modifier} Sub Main()\nEnd Sub`, `  Class C\nEnd Class\n${modifier} Sub Main()\nEnd Sub`]) {
+			assert.equal(formatDocument(source), source);
+		}
+	}
+});
+
+test('Protected remains specific to Class members', () => {
+	for (const source of [
+		'  Protected Class C\nEnd Class',
+		'  Protected Module M\nEnd Module',
+		'  Module M\nProtected Sub Main()\nEnd Sub\nEnd Module',
+		'  Public Module M\nSub First()\nEnd Sub\nProtected Sub Main()\nEnd Sub\nEnd Module',
+		'  Class C\nSub Main()\nProtected Sub Nested()\nEnd Sub\nEnd Sub\nEnd Class'
+	]) {
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main()', 'Inherits Base', 'Implements I']) {
+	test(`Class Sub access modifiers preserve unsupported bodies entirely: ${JSON.stringify(body)}`, () => {
+		for (const modifier of ['Public', 'Friend', 'Private', 'Protected']) {
+			const source = `  Public Class C\nSub First()\nEnd Sub\n${modifier} Sub Main()\n' tentative body edit\n${body}\nEnd Sub\nEnd Class`;
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
 		}
 	});
 }
