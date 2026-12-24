@@ -194,7 +194,7 @@ test('incomplete or unsupported Module boundaries leave all source unchanged', (
 		'  Private Module M\nEnd Module',
 		'  Protected Module M\nEnd Module',
 		'  <Attr> Module M\nEnd Module',
-		'  Public Class M\nEnd Class',
+		'  Private Class M\nEnd Class',
 		'  Structure M\nEnd Structure',
 		'  Module M\nEnd Module\nModule N\nEnd Module',
 		'  Namespace N\nModule M\nEnd Module\nEnd Namespace',
@@ -562,7 +562,7 @@ test('Module modifiers remain context-specific and cannot repair incomplete or m
 		'  Module M\nPublic Module N\nEnd Module\nEnd Module',
 		'  Public Module M\nSub Main()\nFriend Module N\nEnd Module\nEnd Sub\nEnd Module',
 		'  Public Sub Main()\nEnd Sub',
-		'  Public Class C\nEnd Class',
+		'  Private Class C\nEnd Class',
 		'  Public Module M\nFriend End Sub\nEnd Module',
 		'  Friend Module M\nEnd Module\nunknown'
 	]) {
@@ -627,8 +627,8 @@ test('malformed Class boundaries and unsupported modifiers preserve the entire d
 		'Class C(Of T)',
 		'Class C : End Class',
 		'Class _\nC',
-		'Public Class C',
-		'Friend Class C',
+		'Public Private Class C',
+		'Friend Partial Class C',
 		'Private Class C',
 		'Protected Class C',
 		'Protected Friend Class C',
@@ -811,6 +811,134 @@ for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main
 			for (const options of indentationOptions) {
 				assert.equal(formatDocument(source, options), source);
 				assert.equal(formatDocument(formatDocument(source, options), options), source);
+			}
+		}
+	});
+}
+
+for (const modifier of ['Public', 'Friend', 'pUbLiC', 'fRiEnD']) {
+	test(`Class header access modifier preserves spelling, spacing and indentation: ${modifier}`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+				for (const finalEol of ['', eol]) {
+					for (const name of ['C', 'café', '\u{10400}２', '[Class]', '[日本語]']) {
+						const source = ` \t${modifier}\tClAsS ${name}  REM header${eol}' class${eol}Sub Main()${eol}' body 😀${eol} End Sub${eol}' after${eol} End Class${finalEol}`;
+						const expected = `${modifier}\tClAsS ${name}  REM header${eol}${indent}' class${eol}${indent}Sub Main()${eol}${indent.repeat(2)}' body 😀${eol}${indent}End Sub${eol}${indent}' after${eol}End Class${finalEol}`;
+						assert.equal(formatDocument(source, options), expected);
+						assert.equal(formatDocument(expected, options), expected);
+					}
+				}
+			}
+		}
+	});
+}
+
+test('modified Class headers retain empty bodies, BOM, mixed EOLs and opaque contents', () => {
+	for (const modifier of ['Public', 'Friend']) {
+		const source = `\uFEFF  ' outside\r\n \t${modifier} Class [café]\u2019header\n \t\r' class\u2028Sub First()\n' body <a/> $"{name}"\u2029 End Sub\rSub Other ( )\nEnd Sub\n' after\n End Class\t\n  REM outside`;
+		const expected = `\uFEFF  ' outside\r\n${modifier} Class [café]\u2019header\n \t\r    ' class\u2028    Sub First()\n        ' body <a/> $"{name}"\u2029    End Sub\r    Sub Other ( )\n    End Sub\n    ' after\nEnd Class\t\n  REM outside`;
+		assert.equal(formatDocument(source), expected);
+		assert.equal(formatDocument(expected), expected);
+		const opaque = (text: string) =>
+			tokenize(text)
+				.filter((token) => token.kind !== 'whitespace')
+				.map(({ kind, text }) => ({ kind, text }));
+		assert.deepEqual(opaque(source), opaque(expected));
+		assert.equal(formatDocument(`  ${modifier} Class C\n End Class`), `${modifier} Class C\nEnd Class`);
+	}
+});
+
+test('Class headers reject unsupported, repeated, combined and malformed prefixes', () => {
+	for (const prefix of [
+		'Private',
+		'Protected',
+		'Protected Friend',
+		'Friend Protected',
+		'Private Protected',
+		'Public Public',
+		'Friend Friend',
+		'Public Friend',
+		'Friend Public',
+		'Public Private',
+		'Private Public',
+		'Friend Private',
+		'Private Friend',
+		'Public Protected',
+		'Protected Public',
+		'Shared',
+		'Public Shared',
+		'Partial',
+		'Public Partial',
+		'Friend Partial',
+		'Partial Friend',
+		'MustInherit',
+		'Public MustInherit',
+		'NotInheritable',
+		'Friend NotInheritable',
+		'Shadows',
+		'Public Shadows',
+		'[Public]',
+		'Public_',
+		'Public$'
+	]) {
+		const source = `  ${prefix} Class C\n' body\n End Class`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+	for (const header of [
+		'Public',
+		'Friend Class',
+		'PublicClass C',
+		'Public [Class] C',
+		'Public Class[C]',
+		'Public Class _',
+		'Public Class [unfinished',
+		'Public Class C$',
+		'Public Class C extra',
+		'Public Class C()',
+		'Friend Class C(Of T)',
+		'Public\u2003Class C',
+		'Friend\u00A0Class C',
+		'Public\uFEFFClass C',
+		'Public _\nClass C',
+		"Public 'comment\nClass C",
+		'Public\nClass C',
+		'<Attr> Public Class C'
+	]) {
+		const source = `  ${header}\n' body\n End Class`;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
+test('Class header modifiers cannot migrate into member or nested declaration contexts', () => {
+	for (const source of [
+		"  Public Class C\n' incomplete",
+		'  Friend Class C\nSub Main()\nEnd Class',
+		'  Public Class C\nPublic End Class',
+		'  Friend Class C\nEnd Module',
+		'  Public Class C\nEnd Class\nFriend Class D\nEnd Class',
+		'  Module M\nPublic Class C\nEnd Class\nEnd Module',
+		'  Class C\nFriend Class D\nEnd Class\nEnd Class',
+		'  Public Class C\nSub Main()\nPublic Class D\nEnd Class\nEnd Sub\nEnd Class'
+	])
+		assert.equal(formatDocument(source), source);
+	for (const modifier of ['Public', 'Friend']) {
+		for (const header of ['Public Sub Main()', 'Friend Sub Main()', 'Private Sub Main()', 'Protected Sub Main()', 'Sub New()', 'Sub [New]()']) {
+			const source = `  ${modifier} Class C\nSub First()\n' tentative edit\nEnd Sub\n${header}\nEnd Sub\nEnd Class`;
+			assert.equal(formatDocument(source), source);
+		}
+	}
+});
+
+for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I', 'Exit Sub', 'Return']) {
+	test(`Class access modifiers retain whole-document fallback: ${JSON.stringify(body)}`, () => {
+		for (const modifier of ['Public', 'Friend']) {
+			for (const contents of [body, `Sub Main()\n' tentative edit\n${body}\nEnd Sub`]) {
+				const source = `  ${modifier} Class C\n' class\n${contents}\n End Class`;
+				for (const options of indentationOptions) {
+					assert.equal(formatDocument(source, options), source);
+					assert.equal(formatDocument(formatDocument(source, options), options), source);
+				}
 			}
 		}
 	});

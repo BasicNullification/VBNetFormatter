@@ -34,7 +34,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		) {
 			const modifier = content.shift()!;
 			const keyword = content[0];
-			if (keyword?.kind !== 'word' || keyword.text.toLowerCase() !== (state === 'before' ? 'module' : 'sub') || keyword.offset === modifier.offset + modifier.text.length) return source;
+			if (keyword?.kind !== 'word' || !(state === 'before' ? ['module', 'class'] : ['sub']).includes(keyword.text.toLowerCase()) || keyword.offset === modifier.offset + modifier.text.length)
+				return source;
 		}
 		if ((content.length !== 2 && content.length !== 4) || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
