@@ -10,7 +10,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
 	const parts = source.slice(bom.length).split(/(\r\n|[\r\n\u2028\u2029])/);
 	const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
-	let state: 'before' | 'module' | 'sub' | 'after' = 'before';
+	let state: 'before' | 'module' | 'sub' | 'class' | 'after' = 'before';
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -20,7 +20,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		const content = tokens.filter((token) => token.kind !== 'whitespace');
 		if (content.length === 0) continue; // Keep blank-line whitespace exactly.
 		if (content[0]!.kind === 'comment') {
-			if (state === 'module' || state === 'sub') parts[index] = indent.repeat(state === 'sub' ? 2 : 1) + line.replace(/^[ \t]*/, '');
+			if (state === 'module' || state === 'sub' || state === 'class') parts[index] = indent.repeat(state === 'sub' ? 2 : 1) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 
@@ -43,6 +43,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		let level = 0;
 		if (state === 'before' && first === 'module' && content.length === 2 && isName) {
 			state = 'module';
+		} else if (state === 'before' && first === 'class' && content.length === 2 && isName) {
+			state = 'class';
 		} else if (
 			state === 'module' &&
 			first === 'sub' &&
@@ -59,6 +61,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			state = 'module';
 			level = 1;
 		} else if (state === 'module' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'module') {
+			state = 'after';
+		} else if (state === 'class' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'class') {
 			state = 'after';
 		} else {
 			return source;

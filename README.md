@@ -2,7 +2,7 @@
 
 A lightweight VB.NET formatter for Visual Studio Code, written in TypeScript.
 
-**Early development — v0.1.0 pre-release.** Initial indentation supports standalone `Module` blocks with comments and parameterless, comment-only `Sub` members. Most VB.NET code is still left unchanged.
+**Early development — v0.1.0 pre-release.** Initial indentation supports standalone `Module` blocks with comments and parameterless, comment-only `Sub` members, plus comment-only `Class` blocks. Most VB.NET code is still left unchanged.
 
 ## Project goals
 
@@ -17,7 +17,7 @@ The scope is formatting. Language services such as IntelliSense, diagnostics and
 
 - A document-formatting provider for VS Code's Visual Basic (`vb`) language mode.
 - A lossless tokenizer covering names, comments, strings, numeric/date literals, selected directive headers and a growing subset of interpolated strings.
-- Initial indentation for standalone `Module` blocks and comment-only `Sub` members, using editor spaces/tabs settings.
+- Initial indentation for standalone `Module` blocks, comment-only `Sub` members and comment-only `Class` blocks, using editor spaces/tabs settings.
 - Automated checks for source preservation, token offsets and repeatable formatting.
 
 Executable statements, other member/block forms, spacing and keyword casing are planned. Extension-specific settings and Prettier configuration compatibility are not implemented yet. See the [formatting scope](docs/formatting.md#comment-only-module-blocks) and [tokenizer reference](docs/tokenizer.md#overview) for current limits.
@@ -31,7 +31,7 @@ npm ci
 npm test
 ```
 
-Open the project in VS Code and press **F5** using **Run VB.NET Formatter**. In the Extension Development Host, open a `.vb` file, choose **Format Document With...**, and select **VB.NET Formatter**. Only the [supported Module shape](docs/formatting.md#comment-only-module-blocks) is formatted; other documents stay unchanged.
+Open the project in VS Code and press **F5** using **Run VB.NET Formatter**. In the Extension Development Host, open a `.vb` file, choose **Format Document With...**, and select **VB.NET Formatter**. Only the [supported Module](docs/formatting.md#comment-only-module-blocks) and [comment-only Class](docs/formatting.md#comment-only-class-blocks) shapes are formatted; other documents stay unchanged.
 
 Activation and basic coexistence with VB.NET Language Support have passed a [VS Code smoke check](docs/host-validation.md#vs-code-smoke-completion-on-2026-12-23), and initial indentation has passed a [source-changing host check](docs/host-validation.md#source-changing-indentation-smoke-on-2026-12-23). See the [development guide](docs/development.md#validation-and-host-smoke-tests) for the repeatable checklist and verification limits.
 
