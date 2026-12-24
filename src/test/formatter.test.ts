@@ -232,8 +232,8 @@ test('unsupported or malformed Sub signatures preserve the entire document', () 
 		'Sub Main() Handles x.Click',
 		'Sub Main() Implements I.Main',
 		'Sub Main() extra',
-		'Public Sub Main()',
-		'Private Sub Main()',
+		'Public Private Sub Main()',
+		'Private Protected Sub Main()',
 		'Shared Sub Main()',
 		'Async Sub Main()',
 		'Partial Sub Main()',
@@ -291,6 +291,124 @@ test('unsupported code between sibling Subs prevents all indentation', () => {
 		assert.equal(formatDocument(source), source);
 	}
 });
+
+for (const modifier of ['Public', 'Friend', 'Private', 'pUbLiC', 'fRiEnD', 'pRiVaTe']) {
+	test(`Sub access modifier retains raw spelling and indentation: ${modifier}`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+				for (const finalEol of ['', eol]) {
+					const source = `  Module M${eol}' before${eol}\t${modifier}\tSuB\t[café] ( \t) ' header${eol}ReM body 😀${eol} End Sub${eol}' after${eol} End Module${finalEol}`;
+					const expected = `Module M${eol}${indent}' before${eol}${indent}${modifier}\tSuB\t[café] ( \t) ' header${eol}${indent.repeat(2)}ReM body 😀${eol}${indent}End Sub${eol}${indent}' after${eol}End Module${finalEol}`;
+					assert.equal(formatDocument(source, options), expected);
+					assert.equal(formatDocument(expected, options), expected);
+				}
+			}
+		}
+	});
+}
+
+test('access modifiers coexist with unmodified sibling Subs without changing other tokens', () => {
+	const source = '\uFEFF  Module M\r\nPublic Sub First()\n\t\rPrivate\tSub [Sub]() REM header\u2028\u2018 body <a/> $"{name}"\u2029 End Sub\nEnd Sub\nEnd Module';
+	// A nested procedure still rejects the whole source, including its modifiers.
+	assert.equal(formatDocument(source), source);
+	const input =
+		'\uFEFF  Module M\r\nPublic Sub First()\nEnd Sub\rPrivate\tSub [Sub]() REM header\u2028\u2018 body <a/> $"{name}"\u2029 End Sub\nFriend Sub café()\r\nEnd Sub\nSub Last()\nEnd Sub\nEnd Module';
+	const expected =
+		'\uFEFFModule M\r\n    Public Sub First()\n    End Sub\r    Private\tSub [Sub]() REM header\u2028        \u2018 body <a/> $"{name}"\u2029    End Sub\n    Friend Sub café()\r\n    End Sub\n    Sub Last()\n    End Sub\nEnd Module';
+	assert.equal(formatDocument(input), expected);
+	assert.equal(formatDocument(expected), expected);
+	const opaque = (text: string) =>
+		tokenize(text)
+			.filter((token) => token.kind !== 'whitespace')
+			.map(({ kind, text }) => ({ kind, text }));
+	assert.deepEqual(opaque(input), opaque(expected));
+});
+
+test('invalid, combined and unsupported Sub modifiers preserve the entire document', () => {
+	for (const prefix of [
+		'Public Public',
+		'Friend Friend',
+		'Private Private',
+		'Public Private',
+		'Private Public',
+		'Public Friend',
+		'Friend Public',
+		'Private Friend',
+		'Friend Private',
+		'Protected',
+		'Protected Friend',
+		'Friend Protected',
+		'Private Protected',
+		'Protected Private',
+		'Public Protected',
+		'Public Shared',
+		'Shared Public',
+		'Private Async',
+		'Async Private',
+		'Friend Partial',
+		'Public Overloads',
+		'Private Overrides',
+		'Public Shadows',
+		'[Public]',
+		'Public_',
+		'Public$'
+	]) {
+		const source = `  Module M\nSub First()\n' tentative edit\nEnd Sub\n${prefix} Sub Main()\n' body\nEnd Sub\nEnd Module`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+test('access modifier recovery never accepts incomplete or malformed Sub signatures', () => {
+	for (const header of [
+		'Public',
+		'Public Sub',
+		'Public Sub Main',
+		'Public Sub Main(',
+		'Public Sub Main(x As Integer)',
+		'Public Sub Main(Of T)()',
+		'Private Sub Main() Handles x.Click',
+		'Friend Sub Main() Implements I.Main',
+		'Public Sub Main() extra',
+		'Public Sub Main() : End Sub',
+		'Private Sub[Main]()',
+		'Public [Sub] Main()',
+		'PublicSub Main()',
+		'Public\u2003Sub Main()',
+		'Friend\u00A0Sub Main()',
+		'Private\uFEFFSub Main()',
+		'Public Sub _()',
+		'Public Sub [unfinished()',
+		'Public Sub Main$()',
+		'Public Sub Main(\u3000)',
+		'Public _\nSub Main()',
+		"Public 'comment\nSub Main()",
+		'Public\nSub Main()'
+	]) {
+		const source = `  Module M\n' tentative edit\n${header}\n' body\nEnd Sub\nEnd Module`;
+		assert.equal(formatDocument(source), source);
+	}
+	for (const source of [
+		'  Public Sub Main()\nEnd Sub',
+		'  Public Module M\nSub Main()\nEnd Sub\nEnd Module',
+		'  Module M\nPublic Sub Main()\nEnd Module',
+		'  Module M\nPublic Sub Main()\nEnd Sub',
+		'  Module M\nPublic End Sub\nEnd Module',
+		'  Module M\nPrivate End Module',
+		'  Module M\nPublic Sub Main()\nPrivate End Sub\nEnd Module',
+		'  Module M\nEnd Module\nPrivate Sub Main()\nEnd Sub'
+	])
+		assert.equal(formatDocument(source), source);
+});
+
+for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main()']) {
+	test(`access modifiers do not relax unsupported Sub body fallback: ${JSON.stringify(body)}`, () => {
+		for (const modifier of ['Public', 'Friend', 'Private']) {
+			const source = `  Module M\n${modifier} Sub First()\n' tentative edit\n${body}\nEnd Sub\nEnd Module`;
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+		}
+	});
+}
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [

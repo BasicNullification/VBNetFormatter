@@ -32,7 +32,7 @@ The bounded declaration/terminator shape follows Microsoft's [Module syntax](htt
 
 ## Comment-only Sub members
 
-Inside the supported Module, zero or more sibling procedures may use the shape `Sub name()`, blank/comment-only body lines, then `End Sub`. Both boundary lines may have trailing comments. Keywords retain their original casing. Names follow the same lexical rules as Module names and require ASCII spaces/tabs after `Sub`. Empty parentheses are required; ASCII spaces/tabs before or inside them remain exact.
+Inside the supported Module, zero or more sibling procedures may use the shape `[Public | Friend | Private] Sub name()`, blank/comment-only body lines, then `End Sub`. Both boundary lines may have trailing comments. Keywords retain their original casing. Names follow the same lexical rules as Module names and require ASCII spaces/tabs after `Sub`. Empty parentheses are required; ASCII spaces/tabs before or inside them remain exact.
 
 Sub declarations and terminators receive one indentation level. Sub body comments receive two. Comments between procedures receive the Module's one level. Blank-line whitespace and comments outside the Module retain their original indentation. For example, four-space formatting produces:
 
@@ -47,7 +47,9 @@ Module Example
 End Module
 ```
 
-This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax). Parameter lists, omitted parentheses, type parameters, attributes/modifiers, Handles/Implements clauses and executable statements remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
+An optional single `Public`, `Friend` or `Private` modifier is accepted before `Sub`, separated by ASCII spaces/tabs. Original modifier casing, spacing and trailing comments remain exact; indentation is the same as an unmodified Sub. Modified and unmodified sibling procedures can coexist. Repeated/combined access modifiers and other procedure modifiers are excluded. In particular, `Protected`, `Protected Friend` and `Private Protected` are outside this Module-only subset. The outer Module still cannot have modifiers.
+
+This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax) and [access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts), restricted by the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules). Parameter lists, omitted parentheses, type parameters, attributes, other modifiers, Handles/Implements clauses and executable statements remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
 
 ## Options and preservation
 
@@ -57,6 +59,6 @@ CRLF, LF, CR, U+2028 and U+2029 are preserved individually, including mixed line
 
 ## Unsupported contexts and verification
 
-Other member declarations/bodies, Class/Structure/Namespace blocks, multiple or nested modules, modifiers, attributes, Option/Imports statements, directives, continuations and incomplete boundaries are not formatted. Strings, interpolation and XML outside comments also cause whole-document preservation, even when the tokenizer recognizes an individual literal. This includes multiline XML text and attributes containing apparent VB declarations or comments.
+Other member declarations/bodies, Class/Structure/Namespace blocks, multiple or nested modules, Module modifiers, unsupported Sub modifiers, attributes, Option/Imports statements, directives, continuations and incomplete boundaries are not formatted. Strings, interpolation and XML outside comments also cause whole-document preservation, even when the tokenizer recognizes an individual literal. This includes multiline XML text and attributes containing apparent VB declarations or comments.
 
-Tests verify exact Module/Sub output and sibling transitions with spaces/tabs, idempotence, unchanged non-whitespace tokens, mixed line endings/BOM/Unicode, and whole-document fallback after tentative edits. The existing unsupported-syntax preservation fixtures remain unchanged. A [source-changing VS Code host smoke check](host-validation.md#source-changing-indentation-smoke-on-2026-12-23) verified LF/tabs at size 4 and CRLF/spaces at size 2, repeated formatting and unchanged unsupported input. Broader host matrices and cancellation remain unverified. These tests do not establish complete VB.NET syntax validation or broad host compatibility.
+Tests verify exact Module/Sub output and sibling transitions with spaces/tabs, idempotence, unchanged non-whitespace tokens, mixed line endings/BOM/Unicode, and whole-document fallback after tentative edits. The existing unsupported-syntax preservation fixtures remain unchanged. A [source-changing VS Code host smoke check](host-validation.md#source-changing-indentation-smoke-on-2026-12-23) verified LF/tabs at size 4 and CRLF/spaces at size 2, repeated formatting and unchanged unsupported input. That host sample used unmodified Subs; the access-modifier extension currently has automated coverage only. Broader host matrices and cancellation remain unverified. These tests do not establish complete VB.NET syntax validation or broad host compatibility.
