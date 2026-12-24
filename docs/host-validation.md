@@ -63,3 +63,25 @@ The disposable files are local outputs under ignored `dist/`; neither the tracke
 Validation passed: `npm run check`, `npm test` (465 tests including build), and `git diff --check`. These manual observations cover a small host sample and two option/EOL combinations; they do not establish exact edit arrays, compatibility with every extension, or a complete host matrix. Host cancellation remains unverified and belongs with later cancellation/integration work; it is not inferred from the instantaneous no-op provider.
 
 The [VS Code host topic](https://github.com/BasicNullification/VBNetFormatter/issues/5) is complete for its documented smoke acceptance. Foundation is now 5 of 6 completed issues (83.3%); [Visual Studio 2026 project loading/build](https://github.com/BasicNullification/VBNetFormatter/issues/6) remains open. No source-changing formatter behavior is enabled.
+
+## Visual Studio smoke completion on 2026-12-23
+
+Visual Studio Community 2026 **18.13.2** (installation build **18.13.12514.329**, stable) was identified with the installed `vswhere.exe` and launched from `C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\devenv.exe`.
+
+Dependencies were installed with `npm ci --ignore-scripts --no-audit --no-fund` (4 development packages). `npm run check` and `npm test` passed with 465 tests, including the TypeScript build. The environment used Node.js **22.22.2** and npm **10.9.7**; the tracked lockfile was unchanged.
+
+Opened `VBNetFormatter.slnx` from Visual Studio's recent projects. The solution loaded with **Documentation** and **VBNetFormatter** nodes in Solution Explorer, without an unavailable-project or load-error indication. Ran **Build Solution** with Ctrl+Shift+B in **Debug / Any CPU**. The Output pane showed the project invoking the configured npm build:
+
+```text
+1>------ Build started: Project: VBNetFormatter, Configuration: Debug Any CPU ------
+1>
+1>  > vbnet-formatter@0.1.0 build
+1>  > tsc -p tsconfig.json
+1>
+========== Build: 1 succeeded or up-to-date, 0 failed, 0 skipped ==========
+========== Build completed at 1:01 AM and took 03.381 seconds ==========
+```
+
+The status bar reported **Build succeeded**. This verifies the `.slnx`/`.esproj` entry point and npm-driven build in the installed IDE, in addition to the separate command-line checks. Visual Studio did not require a project-file change, dependency update or migration. Extension debugging remains in VS Code; no Visual Studio extension-debugging claim is made.
+
+The [Visual Studio host topic](https://github.com/BasicNullification/VBNetFormatter/issues/6) is complete. Together with the bounded tokenizer review and VS Code host checks, this completes all 6 Foundation topics (100%). The next milestone is Indentation (0.2). Broader host matrices, automated integration, cancellation and source-changing safety remain separate work; the engine is still a no-op.

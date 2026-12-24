@@ -32,7 +32,7 @@ npm test
 
 Open the project in VS Code and press **F5** using **Run VB.NET Formatter**. In the Extension Development Host, open a `.vb` file, choose **Format Document With...**, and select **VB.NET Formatter**. The document should stay unchanged at this stage.
 
-Host activation and coexistence with other VB.NET extensions still need manual verification. See the [development guide](docs/development.md#validation-and-host-smoke-tests) for the checklist.
+Activation and basic coexistence with VB.NET Language Support have passed a [VS Code smoke check](docs/host-validation.md#vs-code-smoke-completion-on-2026-12-23). See the [development guide](docs/development.md#validation-and-host-smoke-tests) for the repeatable checklist and verification limits.
 
 ## Documentation and contributing
 
