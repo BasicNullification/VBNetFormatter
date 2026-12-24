@@ -137,8 +137,8 @@ test('incomplete or unsupported Module boundaries leave all source unchanged', (
 		'  Module M : End Module',
 		'  Module M\nEnd Module extra',
 		'  Module M\nEnd [Module]',
-		'  Public Module M\nEnd Module',
-		'  Friend Module M\nEnd Module',
+		'  Private Module M\nEnd Module',
+		'  Protected Module M\nEnd Module',
 		'  <Attr> Module M\nEnd Module',
 		'  Class M\nEnd Class',
 		'  Structure M\nEnd Structure',
@@ -390,7 +390,7 @@ test('access modifier recovery never accepts incomplete or malformed Sub signatu
 	}
 	for (const source of [
 		'  Public Sub Main()\nEnd Sub',
-		'  Public Module M\nSub Main()\nEnd Sub\nEnd Module',
+		'  Private Module M\nSub Main()\nEnd Sub\nEnd Module',
 		'  Module M\nPublic Sub Main()\nEnd Module',
 		'  Module M\nPublic Sub Main()\nEnd Sub',
 		'  Module M\nPublic End Sub\nEnd Module',
@@ -406,6 +406,126 @@ for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main
 		for (const modifier of ['Public', 'Friend', 'Private']) {
 			const source = `  Module M\n${modifier} Sub First()\n' tentative edit\n${body}\nEnd Sub\nEnd Module`;
 			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+		}
+	});
+}
+
+for (const modifier of ['Public', 'Friend', 'pUbLiC', 'fRiEnD']) {
+	test(`Module access modifier preserves spelling, indentation and physical EOLs: ${modifier}`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+				for (const finalEol of ['', eol]) {
+					for (const name of ['M', 'café', '\u{10400}２', '[Module]', '[日本語]']) {
+						const source = ` \t${modifier}\tMoDuLe ${name}  REM header${eol}' body 😀${eol}\tEnd Module${finalEol}`;
+						const expected = `${modifier}\tMoDuLe ${name}  REM header${eol}${indent}' body 😀${eol}End Module${finalEol}`;
+						assert.equal(formatDocument(source, options), expected);
+						assert.equal(formatDocument(expected, options), expected);
+					}
+				}
+			}
+		}
+	});
+}
+
+test('modified Modules retain BOM, mixed EOLs, blank lines, outside comments and mixed Sub modifiers', () => {
+	for (const modifier of ['Public', 'Friend']) {
+		const source = `\uFEFF  ' outside\r\n \t${modifier} Module [café]\u2019header\n \t\r' module\u2028Public Sub First()\n' body <a/> $"{name}"\u2029 End Sub\rPrivate\tSub Other ( )\nEnd Sub\nFriend Sub Third()\nEnd Sub\nSub Last()\nEnd Sub\n End Module\t\n  REM outside`;
+		const expected = `\uFEFF  ' outside\r\n${modifier} Module [café]\u2019header\n \t\r    ' module\u2028    Public Sub First()\n        ' body <a/> $"{name}"\u2029    End Sub\r    Private\tSub Other ( )\n    End Sub\n    Friend Sub Third()\n    End Sub\n    Sub Last()\n    End Sub\nEnd Module\t\n  REM outside`;
+		assert.equal(formatDocument(source), expected);
+		assert.equal(formatDocument(expected), expected);
+		const opaque = (text: string) =>
+			tokenize(text)
+				.filter((token) => token.kind !== 'whitespace')
+				.map(({ kind, text }) => ({ kind, text }));
+		assert.deepEqual(opaque(source), opaque(expected));
+		assert.equal(formatDocument(`  ${modifier} Module M\n End Module`), `${modifier} Module M\nEnd Module`);
+	}
+});
+
+test('Module prefixes reject unsupported, combined, repeated and malformed modifiers', () => {
+	for (const prefix of [
+		'Private',
+		'Protected',
+		'Protected Friend',
+		'Private Protected',
+		'Public Public',
+		'Friend Friend',
+		'Public Friend',
+		'Friend Public',
+		'Public Private',
+		'Private Public',
+		'Friend Private',
+		'Private Friend',
+		'Public Protected',
+		'Protected Public',
+		'Friend Protected',
+		'Shared',
+		'Public Shared',
+		'Shared Public',
+		'Partial',
+		'Friend Partial',
+		'Partial Friend',
+		'Shadows',
+		'Public Shadows',
+		'[Public]',
+		'Public_',
+		'Public$'
+	]) {
+		const source = `  ${prefix} Module M\n' body\n End Module`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+	for (const header of [
+		'Public',
+		'Friend Module',
+		'PublicModule M',
+		'Public [Module] M',
+		'Public Module[M]',
+		'Public Module _',
+		'Public Module [unfinished',
+		'Public Module M$',
+		'Public Module M extra',
+		'Public Module M()',
+		'Public\u2003Module M',
+		'Friend\u00A0Module M',
+		'Public\uFEFFModule M',
+		'Public _\nModule M',
+		"Public 'comment\nModule M",
+		'Public\nModule M',
+		'<Attr> Public Module M'
+	]) {
+		const source = `  ${header}\n' body\n End Module`;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
+test('Module modifiers remain context-specific and cannot repair incomplete or misplaced declarations', () => {
+	for (const source of [
+		"  Public Module M\n' body",
+		'  Friend Module M\nSub Main()\nEnd Module',
+		'  Public Module M\nPublic End Module',
+		'  Friend Module M\nEnd Module\nPublic Module N\nEnd Module',
+		'  Module M\nPublic Module N\nEnd Module\nEnd Module',
+		'  Public Module M\nSub Main()\nFriend Module N\nEnd Module\nEnd Sub\nEnd Module',
+		'  Public Sub Main()\nEnd Sub',
+		'  Public Class C\nEnd Class',
+		'  Public Module M\nFriend End Sub\nEnd Module',
+		'  Friend Module M\nEnd Module\nunknown'
+	]) {
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+for (const body of unsupportedModuleBodies) {
+	test(`Module modifiers preserve unsupported bodies after tentative edits: ${JSON.stringify(body)}`, () => {
+		for (const modifier of ['Public', 'Friend']) {
+			for (const options of indentationOptions) {
+				for (const contents of [body, `Private Sub Main()\n' tentative body edit\n${body}\nEnd Sub`]) {
+					const source = `  ${modifier} Module M\n' tentative module edit\n${contents}\n End Module`;
+					assert.equal(formatDocument(source, options), source);
+					assert.equal(formatDocument(formatDocument(source, options), options), source);
+				}
+			}
 		}
 	});
 }
