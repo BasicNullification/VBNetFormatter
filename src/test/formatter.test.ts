@@ -68,6 +68,31 @@ test('modifier host fixture has exact output and is idempotent for both Module a
 	}
 });
 
+test('Class host fixture has exact tab and space output with LF and CRLF', () => {
+	const input = readFileSync(`${__dirname}/../../src/test/fixtures/host-class.vb`, 'utf8').replace(/\r\n/g, '\n');
+	for (const eol of ['\n', '\r\n']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			const expected = [
+				"cLaSs [HostClass] ' header",
+				`${indent}' class café 😀`,
+				`${indent}Sub First()`,
+				`${indent.repeat(2)}REM body <a/> $"{name}"`,
+				`${indent}End Sub`,
+				`${indent}' between`,
+				`${indent}SuB Other ( )`,
+				`${indent.repeat(2)}‘ second body`,
+				`${indent}End Sub`,
+				`${indent}' after`,
+				'End Class',
+				''
+			].join(eol);
+			assert.equal(formatDocument(input.replace(/\n/g, eol), options), expected);
+			assert.equal(formatDocument(expected, options), expected);
+		}
+	}
+});
+
 test('unsupported host fixture stays unchanged with tabs and spaces', () => {
 	const input = readFileSync(`${__dirname}/../../src/test/fixtures/host-smoke.vb`, 'utf8').replace(/\r\n/g, '\n');
 	for (const eol of ['\n', '\r\n']) {
