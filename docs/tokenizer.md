@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Development guide](development.md)
 
-This document describes the current lossless tokenizer subset and its fallback behavior. Token recognition does not establish valid VB.NET syntax or a safe formatting boundary. The formatter currently leaves source unchanged.
+This document describes the current lossless tokenizer subset and its fallback behavior. Token recognition does not establish valid VB.NET syntax or a safe formatting boundary. Source-changing behavior is documented separately in the [formatting rules](formatting.md).
 
 ## Contents
 
@@ -20,7 +20,7 @@ This document describes the current lossless tokenizer subset and its fallback b
 
 ## Overview
 
-The provider registers for the vb language identifier and deliberately returns no edits. The standalone engine is a no-op, and the tokenizer preserves raw source. Complete bracketed identifiers such as `[Class]`, `[_value2]` and `[café]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed and incomplete bracketed names retain word/punctuation fallback tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals beyond the bounded comments, CDATA and empty elements below, general interpolation expressions or preprocessor directives beyond the region, conditional constant, conditional branch, external source, external checksum and warning headers described below).
+The provider registers for the vb language identifier. The tokenizer preserves raw source and supplies tokens to the standalone engine, whose [formatting scope](formatting.md#comment-only-module-blocks) is deliberately narrow. Complete bracketed identifiers such as `[Class]`, `[_value2]` and `[café]` are recognized as distinct `bracketedIdentifier` tokens, including their brackets and original casing. Malformed and incomplete bracketed names retain word/punctuation fallback tokenization. Strings and apostrophe comments remain opaque. The tokenizer does not yet fully recognize VB.NET syntax (e.g. XML literals beyond the bounded comments, CDATA and empty elements below, general interpolation expressions or preprocessor directives beyond the region, conditional constant, conditional branch, external source, external checksum and warning headers described below).
 
 ## Identifiers
 

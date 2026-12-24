@@ -5,6 +5,142 @@ import { test } from 'node:test';
 import { tokenize } from '../formatter/lexer';
 import { formatDocument } from '../formatter/formatter';
 
+const indentationOptions = [
+	{ tabSize: 4, insertSpaces: true },
+	{ tabSize: 2, insertSpaces: true },
+	{ tabSize: 4, insertSpaces: false }
+];
+
+for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+	test(`comment-only Module indentation preserves ${JSON.stringify(eol)} and is idempotent`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const finalEol of ['', eol]) {
+				const source = ` \tModule M${eol}' body 😀${eol} \tREM more${eol}\t End Module${finalEol}`;
+				const expected = `Module M${eol}${indent}' body 😀${eol}${indent}REM more${eol}End Module${finalEol}`;
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	});
+}
+
+test('Module indentation preserves BOM, mixed EOLs, casing, spacing and opaque comment text', () => {
+	const source = '\uFEFF\t\' outside\r\n  mOdUlE\t[café]  \' header\n\t\t\r \u2018<body> $"{x}" _\u2028\tReM\u2003End Module <a/>\u2029   eNd\tMoDuLe\u2019tail\r\n \tREM outside\t';
+	const expected = '\uFEFF\t\' outside\r\nmOdUlE\t[café]  \' header\n\t\t\r    \u2018<body> $"{x}" _\u2028    ReM\u2003End Module <a/>\u2029eNd\tMoDuLe\u2019tail\r\n \tREM outside\t';
+	assert.equal(formatDocument(source), expected);
+	assert.equal(formatDocument(expected), expected);
+	const opaque = (text: string) =>
+		tokenize(text)
+			.filter((token) => token.kind !== 'whitespace')
+			.map(({ kind, text }) => ({ kind, text }));
+	assert.deepEqual(opaque(expected), opaque(source));
+});
+
+test('empty Module boundaries and identifier spelling are retained', () => {
+	for (const name of ['M', 'café', '\u{10400}２', '[Class]', '[_name]', '[日本語]']) {
+		const source = ` \tModule ${name}\t\r\n\tEnd Module  `;
+		assert.equal(formatDocument(source), `Module ${name}\t\r\nEnd Module  `);
+	}
+	assert.equal(formatDocument("\tModule M REM header\nEnd Module 'end"), "Module M REM header\nEnd Module 'end");
+});
+
+test('Module blank lines and comments outside the block retain their indentation', () => {
+	const source = " \t\n  ' preamble\n  Module M\n \t\n' body  \n\t\t\n End Module\n \t\n  ' epilogue\n";
+	const expected = " \t\n  ' preamble\nModule M\n \t\n    ' body  \n\t\t\nEnd Module\n \t\n  ' epilogue\n";
+	assert.equal(formatDocument(source), expected);
+});
+
+const unsupportedModuleBodies = [
+	'Dim x = 1',
+	'Sub Main()\nEnd Sub',
+	'Class C\nEnd Class',
+	'Module N\nEnd Module',
+	'If ok Then\nEnd If',
+	'#If DEBUG Then\n#End If',
+	'#Region "name"\n#End Region',
+	'"unfinished',
+	'$"{If(ok, "yes", "no")}"',
+	'$"{name}"',
+	'Dim x = _\n1',
+	'<a/>',
+	'<!-- comment -->',
+	'<![CDATA[ text ]]>',
+	'<a attr="text"/>',
+	'<a>\nModule M\nEnd Module\n</a>',
+	"<a>\n' XML text\n</a>",
+	'<a attr="\n\' XML attribute\n">',
+	"<!--\n' XML comment\n-->",
+	"<![CDATA[\n' CDATA text\n]]>",
+	'<%= value %>',
+	':',
+	'End Module\nEnd Module'
+];
+
+for (const body of unsupportedModuleBodies) {
+	test(`unsupported Module body preserves the entire document: ${JSON.stringify(body)}`, () => {
+		const source = ` \tModule M\n' tentative edit\n  ${body}\n  End Module\n`;
+		for (const options of indentationOptions) {
+			assert.equal(formatDocument(source, options), source);
+			assert.equal(formatDocument(formatDocument(source, options), options), source);
+		}
+	});
+}
+
+test('incomplete or unsupported Module boundaries leave all source unchanged', () => {
+	for (const source of [
+		"  Module M\n' comment",
+		'  End Module',
+		'  Module\nEnd Module',
+		'  Module _\nEnd Module',
+		'  Module[M]\nEnd Module',
+		'  Module [unfinished\nEnd Module',
+		'  Module [a b]\nEnd Module',
+		'  Module M$\nEnd Module',
+		'  Module M extra\nEnd Module',
+		'  Module M : End Module',
+		'  Module M\nEnd Module extra',
+		'  Module M\nEnd [Module]',
+		'  Public Module M\nEnd Module',
+		'  Friend Module M\nEnd Module',
+		'  <Attr> Module M\nEnd Module',
+		'  Class M\nEnd Class',
+		'  Structure M\nEnd Structure',
+		'  Module M\nEnd Module\nModule N\nEnd Module',
+		'  Namespace N\nModule M\nEnd Module\nEnd Namespace',
+		'  Option Strict On\nModule M\nEnd Module',
+		'  Imports System\nModule M\nEnd Module',
+		'  #Const x = True\nModule M\nEnd Module',
+		'  <outer>\nModule M\nEnd Module\n</outer>',
+		'  $"unfinished\nModule M\nEnd Module',
+		"  Module M\n' tentative edit\nEnd Module\nunknown"
+	]) {
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+test('unsupported separators and control characters do not cause partial indentation', () => {
+	for (const separator of ['\u00A0', '\u2003', '\u3000', '\u0000', '\v', '\f', '\u0085', '\uFEFF']) {
+		for (const source of [
+			` ${separator}Module M\n' comment\n End Module`,
+			` Module${separator}M\n' comment\n End Module`,
+			` Module M\n${separator}' comment\n End Module`,
+			` Module M\n' comment\n End${separator}Module`
+		])
+			assert.equal(formatDocument(source), source);
+	}
+});
+
+test('invalid indentation options leave supported source unchanged', () => {
+	const source = "  Module M\n' body\n End Module";
+	for (const tabSize of [0, -1, 1.5, NaN, Infinity, 33, Number.MAX_SAFE_INTEGER]) {
+		for (const insertSpaces of [true, false]) assert.equal(formatDocument(source, { tabSize, insertSpaces }), source);
+	}
+	for (const tabSize of [1, 32]) {
+		assert.equal(formatDocument(source, { tabSize, insertSpaces: true }), `Module M\n${' '.repeat(tabSize)}' body\nEnd Module`);
+	}
+});
+
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{

@@ -6,9 +6,9 @@ VB.NET Formatter is a TypeScript extension with a standalone formatting engine a
 
 ## Architecture and current status
 
-The VS Code provider registers for the `vb` language mode, passes document text and indentation options to the engine, and returns no edits when the output is unchanged or the request is cancelled. The engine currently returns the original source unchanged; source-changing formatting rules have not been implemented.
+The VS Code provider registers for the `vb` language mode, passes document text and indentation options to the engine, and returns no edits when the output is unchanged or the request is cancelled. The engine uses tokenized physical lines to indent one complete, standalone, comment-only `Module`. It returns the entire source unchanged if any line falls outside that bounded shape.
 
-The tokenizer is being developed independently of the provider. It groups supported lexical shapes while preserving raw text and UTF-16 offsets. It does not resolve names, evaluate expressions or validate complete VB.NET syntax. Token recognition alone does not establish a safe formatting boundary.
+The tokenizer remains independent of VS Code and supplies lexical tokens to the formatting engine. It groups supported lexical shapes while preserving raw text and UTF-16 offsets. It does not resolve names, evaluate expressions or validate complete VB.NET syntax. Token recognition alone does not establish a safe formatting boundary.
 
 The engine remains independent of VS Code, with no runtime npm dependencies. Changes should preserve semantics, literals, comments, XML contents, Unicode and line endings, and leave ambiguous syntax unchanged. See the [implementation principles](development.md#implementation-principles).
 
@@ -17,6 +17,7 @@ The engine remains independent of VS Code, with no runtime npm dependencies. Cha
 | Document                                     | Contents                                                                                                         |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [Development guide](development.md)          | Prerequisites, build commands, project structure, contribution principles and manual host validation.            |
+| [Formatting rules](formatting.md)            | Supported source-changing rules, options, preservation boundaries and limitations.                               |
 | [Tokenizer reference](tokenizer.md)          | Supported lexical subsets, token boundaries, fallback behavior, limitations and VB.NET specification references. |
 | [Foundation acceptance scope](foundation.md) | Coverage review, remaining bounded XML requirements, deferred contexts and completion gates.                     |
 | [Host validation record](host-validation.md) | Reusable VB smoke fixture, host observations and outstanding verification.                                       |
@@ -30,7 +31,7 @@ Useful starting points:
 
 ## Validation boundaries
 
-Automated tests cover source reconstruction, token offsets, recovery boundaries and no-op/idempotent formatting. Preservation fixtures include unsupported syntax; passing those fixtures does not imply syntax recognition. The [VS Code host smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) verifies activation and basic coexistence with VB.NET Language Support, and the [Visual Studio 2026 sample](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) verifies solution/project loading and the npm-driven build. Broader host integration and cancellation coverage are still planned.
+Automated tests cover source reconstruction, token offsets, recovery boundaries, exact indentation output and preservation/idempotence. Preservation fixtures include unsupported syntax; passing those fixtures does not imply syntax recognition. The [VS Code host smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) verifies activation and basic coexistence with VB.NET Language Support, and the [Visual Studio 2026 sample](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) verifies solution/project loading and the npm-driven build. Broader host integration and cancellation coverage are still planned.
 
 ## Keeping documentation organized
 

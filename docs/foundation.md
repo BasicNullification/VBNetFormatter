@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Development guide](development.md#development-milestones) · [Tokenizer reference](tokenizer.md)
 
-Foundation (0.1) establishes a tested lexical baseline and verifies the development hosts. It does not require a complete VB.NET parser. The formatter still returns the original source, and the provider returns no edits. Completing a lexical topic does not establish a safe source-changing formatting boundary.
+Foundation (0.1) establishes a tested lexical baseline and verifies the development hosts. It does not require a complete VB.NET parser. At Foundation completion the formatter returned the original source and the provider returned no edits; subsequent behavior is documented in the [formatting rules](formatting.md). Completing a lexical topic does not establish a safe source-changing formatting boundary.
 
 ## Coverage review
 
@@ -45,7 +45,7 @@ The bounded tokenizer review passed on 2026-12-22 with `npm run check` and `npm 
 - Malformed XML fallback can recover into a different supported XML form, interpolation, numbers, dates or next-line directives.
 - Local recognition of `<child/>` inside unsupported paired XML does not protect or validate its parent region. Mixed-source reconstruction and no-op/idempotence remain exact.
 
-No lexer changes were needed in this review. The tokenizer acceptance scope is implemented and verified, satisfying [issue #4](https://github.com/BasicNullification/VBNetFormatter/issues/4). This conclusion covers a bounded lexical baseline, not a complete VB.NET parser, XML safety for future edits, performance certification or host compatibility. The engine still returns source unchanged and does not use the tokenizer; the provider still returns no edits. Advanced contexts remain in issue #21. Every source-changing rule still needs explicit preservation coverage for unsupported syntax.
+No lexer changes were needed in this review. The tokenizer acceptance scope is implemented and verified, satisfying [issue #4](https://github.com/BasicNullification/VBNetFormatter/issues/4). This conclusion covers a bounded lexical baseline, not a complete VB.NET parser, XML safety for future edits, performance certification or host compatibility. At this review checkpoint the engine returned source unchanged without using the tokenizer, and the provider returned no edits. Advanced contexts remain in issue #21. Every source-changing rule still needs explicit preservation coverage for unsupported syntax.
 
 ## Completion gates
 

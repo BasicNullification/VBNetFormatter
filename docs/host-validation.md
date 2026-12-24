@@ -12,7 +12,7 @@ Use [host-smoke.vb](../src/test/fixtures/host-smoke.vb) in an Extension Developm
 4. Repeat with the normally used VB extensions enabled. Record their names, versions, language mode, provider choices and any conflicts. Confirm ordinary **Format Document** respects the existing default formatter; selecting this provider once must not change that setting. Use a disposable copy if the existing default formatter changes source.
 5. Record results and errors in [issue #5](https://github.com/BasicNullification/VBNetFormatter/issues/5). Leave unchecked criteria open. A CLI extension inventory establishes installation, not enablement or activation.
 
-The current formatter must produce no edits. Cancellation is covered by the provider's guard in source but has not been exercised in a host; an instantaneous no-op is insufficient evidence of cancellation behavior.
+The reusable mixed-syntax fixture must produce no edits; it remains outside the [supported formatting scope](formatting.md#comment-only-module-blocks). Cancellation is covered by the provider's guard in source but has not been exercised in a host; an instantaneous no-op is insufficient evidence of cancellation behavior.
 
 ## Attempt on 2026-12-23
 
@@ -84,4 +84,4 @@ Opened `VBNetFormatter.slnx` from Visual Studio's recent projects. The solution 
 
 The status bar reported **Build succeeded**. This verifies the `.slnx`/`.esproj` entry point and npm-driven build in the installed IDE, in addition to the separate command-line checks. Visual Studio did not require a project-file change, dependency update or migration. Extension debugging remains in VS Code; no Visual Studio extension-debugging claim is made.
 
-The [Visual Studio host topic](https://github.com/BasicNullification/VBNetFormatter/issues/6) is complete. Together with the bounded tokenizer review and VS Code host checks, this completes all 6 Foundation topics (100%). The next milestone is Indentation (0.2). Broader host matrices, automated integration, cancellation and source-changing safety remain separate work; the engine is still a no-op.
+The [Visual Studio host topic](https://github.com/BasicNullification/VBNetFormatter/issues/6) is complete. Together with the bounded tokenizer review and VS Code host checks, this completes all 6 Foundation topics (100%). The next milestone is Indentation (0.2). Broader host matrices, automated integration, cancellation and source-changing safety remain separate work; the engine was still a no-op at this checkpoint. Source-changing behavior added afterward requires its own verification.

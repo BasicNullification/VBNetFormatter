@@ -6,6 +6,7 @@
 		<File Path="docs/README.md" />
 		<File Path="docs/development.md" />
 		<File Path="docs/foundation.md" />
+		<File Path="docs/formatting.md" />
 		<File Path="docs/host-validation.md" />
 		<File Path="docs/tokenizer.md" />
 	</Folder>

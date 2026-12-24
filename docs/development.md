@@ -20,7 +20,7 @@ npm test
 
 `npm run check` runs strict TypeScript checking. `npm test` builds the project and runs the unit tests. Use `npm run build` for a build alone or `npm run watch` while developing.
 
-Open this directory in VS Code and press F5 using **Run VB.NET Formatter** to launch an Extension Development Host. Open a `.vb` file and choose **Format Document With...**, then **VB.NET Formatter**. The current provider returns no edits.
+Open this directory in VS Code and press F5 using **Run VB.NET Formatter** to launch an Extension Development Host. Open a `.vb` file and choose **Format Document With...**, then **VB.NET Formatter**. The provider formats the [supported comment-only Module shape](formatting.md#comment-only-module-blocks) and leaves other documents unchanged.
 
 Open `VBNetFormatter.slnx` in Visual Studio 2026 for project navigation and npm-driven builds. Install dependencies manually first; Visual Studio does not automatically run npm install in this scaffold. VS Code is the supported extension debug host.
 
@@ -38,7 +38,7 @@ Use strict TypeScript and conservative, context-aware tokenization. Preserve sou
 
 ## Validation and host smoke tests
 
-The automated suite checks exact source reconstruction, contiguous UTF-16 token offsets, string/comment boundaries, newline token boundaries, and no-op formatting with spaces and tabs. Fixtures include incomplete syntax, Unicode, directives, interpolation and XML. Preservation coverage does not imply that the tokenizer recognizes those constructs.
+The automated suite checks exact source reconstruction, contiguous UTF-16 token offsets, string/comment boundaries, newline token boundaries, and exact formatting/preservation with spaces and tabs. Fixtures include incomplete syntax, Unicode, directives, interpolation and XML. Preservation coverage does not imply that the tokenizer recognizes those constructs.
 
 Run host smoke tests when assessing host behavior; successful unit tests do not verify extension activation or compatibility with other extensions. The validation record documents the completed [VS Code smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) and [Visual Studio 2026 loading/build check](host-validation.md#visual-studio-smoke-completion-on-2026-12-23), with their limits:
 
@@ -58,7 +58,7 @@ Keep the root README focused on the project overview, current capabilities and h
 
 ## Development milestones
 
-Foundation (0.1) is complete: the [bounded lexical baseline and tokenizer readiness review](foundation.md#readiness-review), [VS Code activation/coexistence smoke checks](host-validation.md#vs-code-smoke-completion-on-2026-12-23) and [Visual Studio 2026 project loading/build](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) are verified for their documented samples. General XML and interpolation expressions remain in Advanced Syntax (0.5); the formatter currently leaves source unchanged.
+Foundation (0.1) is complete: the [bounded lexical baseline and tokenizer readiness review](foundation.md#readiness-review), [VS Code activation/coexistence smoke checks](host-validation.md#vs-code-smoke-completion-on-2026-12-23) and [Visual Studio 2026 project loading/build](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) are verified for their documented samples. General XML and interpolation expressions remain in Advanced Syntax (0.5).
 
 **Current milestone — Indentation (0.2):** introduce conservative indentation for supported declarations, member bodies and control-flow blocks, including nesting, incomplete code, and tabs versus spaces. Each source-changing rule needs explicit safety and regression coverage, including preservation of unsupported XML and ambiguous contexts.
 
