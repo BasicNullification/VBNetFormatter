@@ -53,7 +53,7 @@ test('Module blank lines and comments outside the block retain their indentation
 
 const unsupportedModuleBodies = [
 	'Dim x = 1',
-	'Sub Main()\nEnd Sub',
+	'Sub Main(x As Integer)\nEnd Sub',
 	'Class C\nEnd Class',
 	'Module N\nEnd Module',
 	'If ok Then\nEnd If',
@@ -138,6 +138,121 @@ test('invalid indentation options leave supported source unchanged', () => {
 	}
 	for (const tabSize of [1, 32]) {
 		assert.equal(formatDocument(source, { tabSize, insertSpaces: true }), `Module M\n${' '.repeat(tabSize)}' body\nEnd Module`);
+	}
+});
+
+for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+	test(`comment-only Sub indentation preserves ${JSON.stringify(eol)} and is idempotent`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const finalEol of ['', eol]) {
+				const source = `  Module M${eol}' module${eol}\tSub Main()${eol}' body 😀${eol}\tEnd Sub${eol}REM between${eol}Sub Other ( )${eol}End Sub${eol} End Module${finalEol}`;
+				const expected = `Module M${eol}${indent}' module${eol}${indent}Sub Main()${eol}${indent.repeat(2)}' body 😀${eol}${indent}End Sub${eol}${indent}REM between${eol}${indent}Sub Other ( )${eol}${indent}End Sub${eol}End Module${finalEol}`;
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	});
+}
+
+test('Sub indentation retains names, casing, inline whitespace, trailing comments and raw comment contents', () => {
+	for (const name of ['Main', 'café', '\u{10400}２', '[Sub]', '[_name]', '[日本語]']) {
+		const source = `\uFEFF\tModule M\r\n' before\nsUb\t${name}\t( \t)  REM header\u2028\u2018<a/> $"{x}" _\u2029\t\teNd\tsUb\u2019end\r' after\n End Module\t`;
+		const expected = `\uFEFFModule M\r\n    ' before\n    sUb\t${name}\t( \t)  REM header\u2028        \u2018<a/> $"{x}" _\u2029    eNd\tsUb\u2019end\r    ' after\nEnd Module\t`;
+		assert.equal(formatDocument(source), expected);
+		assert.equal(formatDocument(expected), expected);
+		const opaque = (text: string) =>
+			tokenize(text)
+				.filter((token) => token.kind !== 'whitespace')
+				.map(({ kind, text }) => ({ kind, text }));
+		assert.deepEqual(opaque(expected), opaque(source));
+	}
+});
+
+test('Sub indentation preserves blank lines and comments outside the Module', () => {
+	const source = " \t' outside\n  Module M\n\t\nSub Main()\n \t\n' body  \n\t \nEnd Sub\n \t\nEnd Module\n\t' outside\n";
+	const expected = " \t' outside\nModule M\n\t\n    Sub Main()\n \t\n        ' body  \n\t \n    End Sub\n \t\nEnd Module\n\t' outside\n";
+	assert.equal(formatDocument(source), expected);
+	assert.equal(formatDocument("Module M\nSub Main()'header\nEnd Sub REM end\nEnd Module"), "Module M\n    Sub Main()'header\n    End Sub REM end\nEnd Module");
+});
+
+test('unsupported or malformed Sub signatures preserve the entire document', () => {
+	for (const header of [
+		'Sub',
+		'Sub Main',
+		'Sub _()',
+		'Sub[Main]()',
+		'Sub [unfinished()',
+		'Sub [a b]()',
+		'Sub Main$()',
+		'Sub Main(',
+		'Sub Main)',
+		'Sub Main(,)',
+		'Sub Main(())',
+		'Sub Main(x As Integer)',
+		'Sub Main(Optional x As Integer = 1)',
+		'Sub Main(Of T)()',
+		'Sub Main() As Integer',
+		'Sub Main() Handles x.Click',
+		'Sub Main() Implements I.Main',
+		'Sub Main() extra',
+		'Public Sub Main()',
+		'Private Sub Main()',
+		'Shared Sub Main()',
+		'Async Sub Main()',
+		'Partial Sub Main()',
+		'<Attr> Sub Main()',
+		'Function Main()',
+		'Sub Main() : End Sub',
+		'Sub Main( _\n)',
+		'Sub Main(\n)',
+		"Sub Main('comment\n)",
+		'Sub Main(\u00A0)',
+		'Sub\u2003Main()',
+		'Sub Main()\u3000'
+	]) {
+		const source = ` \tModule M\n' tentative module edit\n${header}\n' tentative body edit\nEnd Sub\nEnd Module`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+test('incomplete, misplaced, nested or mismatched Sub boundaries preserve the entire document', () => {
+	for (const source of [
+		"  Sub Main()\n' body\nEnd Sub",
+		'  Sub Main()\nEnd Sub\nModule M\nEnd Module',
+		'  Module M\nEnd Module\nSub Main()\nEnd Sub',
+		"  Module M\nSub Main()\n' body",
+		'  Module M\nSub Main()\nEnd Sub',
+		'  Module M\nSub Main()\nEnd Module',
+		'  Module M\nEnd Sub\nEnd Module',
+		'  Module M\nSub Main()\nEnd Sub\nEnd Sub\nEnd Module',
+		'  Module M\nSub Main()\nEnd Function\nEnd Module',
+		'  Module M\nSub Main()\nEnd [Sub]\nEnd Module',
+		'  Module M\nSub Main()\nEnd Sub extra\nEnd Module',
+		'  Module M\nSub Main()\nEnd Sub()\nEnd Module',
+		'  Module M\nSub Main()\nEnd Sub : End Module',
+		'  Module M\nSub Main()\nSub Nested()\nEnd Sub\nEnd Sub\nEnd Module',
+		'  Module M\nSub First()\nEnd Sub\nSub Incomplete()\nEnd Module',
+		"  Module M\nSub First()\n' tentative edit\nEnd Sub\nEnd Module\nunknown"
+	]) {
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main()', 'If ok Then\nEnd If', 'Sub Nested()\nEnd Sub']) {
+	test(`unsupported Sub body prevents all indentation: ${JSON.stringify(body)}`, () => {
+		const source = ` \tModule M\n' module\nSub Main()\n' tentative body edit\n${body}\nEnd Sub\nEnd Module`;
+		for (const options of indentationOptions) {
+			assert.equal(formatDocument(source, options), source);
+			assert.equal(formatDocument(formatDocument(source, options), options), source);
+		}
+	});
+}
+
+test('unsupported code between sibling Subs prevents all indentation', () => {
+	for (const line of ['Dim x As Integer', '#If DEBUG Then', '<a/>', '$"{name}"', 'Class C', 'Imports System']) {
+		const source = `  Module M\nSub First()\n' body\nEnd Sub\n${line}\nSub Second()\nEnd Sub\nEnd Module`;
+		assert.equal(formatDocument(source), source);
 	}
 });
 

@@ -6,7 +6,7 @@ The standalone engine currently supports one bounded declaration shape. It valid
 
 ## Comment-only Module blocks
 
-A document may contain one `Module name` line, a body containing only blank lines and comment-only lines, and one `End Module` line. Blank lines and comments may also precede or follow the block. Both boundary lines may have trailing comments. Keywords are recognized case-insensitively and retain their original spelling.
+A document may contain one `Module name` line, a body containing blank lines, comment-only lines and optional [supported Sub members](#comment-only-sub-members), and one `End Module` line. Blank lines and comments may also precede or follow the block. Both boundary lines may have trailing comments. Keywords are recognized case-insensitively and retain their original spelling.
 
 For example, this input:
 
@@ -28,7 +28,26 @@ The declaration and terminator move to column zero. Body comments receive one in
 
 Names must be a single word or complete bracketed identifier recognized by the tokenizer, separated from `Module` by ASCII spaces/tabs. A lone underscore is excluded. Names retain their Unicode spelling without normalization. This is a lexical boundary check, not compiler validation of reserved words, declarations, name resolution or project context.
 
-The bounded declaration/terminator shape follows Microsoft's [Module syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/module-statement#syntax). The formatter currently excludes the optional attributes, access modifiers and member statements shown in that syntax.
+The bounded declaration/terminator shape follows Microsoft's [Module syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/module-statement#syntax). The formatter currently excludes the optional attributes, access modifiers and member statements other than the bounded Subs described below.
+
+## Comment-only Sub members
+
+Inside the supported Module, zero or more sibling procedures may use the shape `Sub name()`, blank/comment-only body lines, then `End Sub`. Both boundary lines may have trailing comments. Keywords retain their original casing. Names follow the same lexical rules as Module names and require ASCII spaces/tabs after `Sub`. Empty parentheses are required; ASCII spaces/tabs before or inside them remain exact.
+
+Sub declarations and terminators receive one indentation level. Sub body comments receive two. Comments between procedures receive the Module's one level. Blank-line whitespace and comments outside the Module retain their original indentation. For example, four-space formatting produces:
+
+```vb
+Module Example
+    Sub Main()
+        ' Keep this text exactly.
+    End Sub
+    ' Another member can follow.
+    Sub Other ( )
+    End Sub
+End Module
+```
+
+This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax). Parameter lists, omitted parentheses, type parameters, attributes/modifiers, Handles/Implements clauses and executable statements remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
 
 ## Options and preservation
 
@@ -38,6 +57,6 @@ CRLF, LF, CR, U+2028 and U+2029 are preserved individually, including mixed line
 
 ## Unsupported contexts and verification
 
-Member declarations/bodies, Class/Structure/Namespace blocks, multiple or nested modules, modifiers, attributes, Option/Imports statements, directives, continuations and incomplete boundaries are not formatted. Strings, interpolation and XML outside comments also cause whole-document preservation, even when the tokenizer recognizes an individual literal. This includes multiline XML text and attributes containing apparent VB declarations or comments.
+Other member declarations/bodies, Class/Structure/Namespace blocks, multiple or nested modules, modifiers, attributes, Option/Imports statements, directives, continuations and incomplete boundaries are not formatted. Strings, interpolation and XML outside comments also cause whole-document preservation, even when the tokenizer recognizes an individual literal. This includes multiline XML text and attributes containing apparent VB declarations or comments.
 
-Tests verify exact output with spaces/tabs, idempotence, unchanged non-whitespace tokens, mixed line endings/BOM/Unicode, and whole-document fallback after tentative edits. The existing unsupported-syntax preservation fixtures remain unchanged. This rule has not yet received a source-changing VS Code host smoke check; earlier [host validation](host-validation.md) exercised the no-op Foundation engine. These tests do not establish complete VB.NET syntax validation or broad host compatibility.
+Tests verify exact Module/Sub output and sibling transitions with spaces/tabs, idempotence, unchanged non-whitespace tokens, mixed line endings/BOM/Unicode, and whole-document fallback after tentative edits. The existing unsupported-syntax preservation fixtures remain unchanged. These rules have not yet received a source-changing VS Code host smoke check; earlier [host validation](host-validation.md) exercised the no-op Foundation engine. These tests do not establish complete VB.NET syntax validation or broad host compatibility.

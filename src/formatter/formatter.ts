@@ -10,7 +10,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
 	const parts = source.slice(bom.length).split(/(\r\n|[\r\n\u2028\u2029])/);
 	const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
-	let state: 'before' | 'body' | 'after' = 'before';
+	let state: 'before' | 'module' | 'sub' | 'after' = 'before';
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -20,24 +20,41 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		const content = tokens.filter((token) => token.kind !== 'whitespace');
 		if (content.length === 0) continue; // Keep blank-line whitespace exactly.
 		if (content[0]!.kind === 'comment') {
-			if (state === 'body') parts[index] = indent + line.replace(/^[ \t]*/, '');
+			if (state === 'module' || state === 'sub') parts[index] = indent.repeat(state === 'sub' ? 2 : 1) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 
 		// A trailing comment is opaque; nothing else may follow either boundary.
 		if (content.at(-1)?.kind === 'comment') content.pop();
-		if (content.length !== 2 || content[0]!.kind !== 'word') return source;
+		if ((content.length !== 2 && content.length !== 4) || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
 		if (second.offset === content[0]!.offset + content[0]!.text.length) return source;
-		if (state === 'before' && first === 'module' && (second.kind === 'word' || second.kind === 'bracketedIdentifier') && second.text !== '_') {
-			state = 'body';
-		} else if (state === 'body' && first === 'end' && second.kind === 'word' && second.text.toLowerCase() === 'module') {
+		const isName = (second.kind === 'word' || second.kind === 'bracketedIdentifier') && second.text !== '_';
+		let level = 0;
+		if (state === 'before' && first === 'module' && content.length === 2 && isName) {
+			state = 'module';
+		} else if (
+			state === 'module' &&
+			first === 'sub' &&
+			content.length === 4 &&
+			isName &&
+			content[2]!.kind === 'other' &&
+			content[2]!.text === '(' &&
+			content[3]!.kind === 'other' &&
+			content[3]!.text === ')'
+		) {
+			state = 'sub';
+			level = 1;
+		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
+			state = 'module';
+			level = 1;
+		} else if (state === 'module' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'module') {
 			state = 'after';
 		} else {
 			return source;
 		}
-		parts[index] = line.replace(/^[ \t]*/, '');
+		parts[index] = indent.repeat(level) + line.replace(/^[ \t]*/, '');
 	}
 
 	return state === 'after' ? bom + parts.join('') : source;
