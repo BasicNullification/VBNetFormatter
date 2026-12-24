@@ -31,7 +31,7 @@ Useful starting points:
 
 ## Validation boundaries
 
-Automated tests cover source reconstruction, token offsets, recovery boundaries, exact indentation output and preservation/idempotence. Preservation fixtures include unsupported syntax; passing those fixtures does not imply syntax recognition. The [VS Code host smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) verifies activation and basic coexistence with VB.NET Language Support, and the [Visual Studio 2026 sample](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) verifies solution/project loading and the npm-driven build. Broader host integration and cancellation coverage are still planned.
+Automated tests cover source reconstruction, token offsets, recovery boundaries, exact indentation output and preservation/idempotence. Preservation fixtures include unsupported syntax; passing those fixtures does not imply syntax recognition. The [VS Code host smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) verifies activation and basic coexistence with VB.NET Language Support, and the [Visual Studio 2026 sample](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) verifies solution/project loading and the npm-driven build. The [indentation host sample](host-validation.md#source-changing-indentation-smoke-on-2026-12-23) additionally verifies source-changing Module/Sub output for LF/tabs and CRLF/spaces, repeated formatting and unsupported-input preservation. Broader host integration and cancellation coverage are still planned.
 
 ## Keeping documentation organized
 

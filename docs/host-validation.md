@@ -85,3 +85,31 @@ Opened `VBNetFormatter.slnx` from Visual Studio's recent projects. The solution 
 The status bar reported **Build succeeded**. This verifies the `.slnx`/`.esproj` entry point and npm-driven build in the installed IDE, in addition to the separate command-line checks. Visual Studio did not require a project-file change, dependency update or migration. Extension debugging remains in VS Code; no Visual Studio extension-debugging claim is made.
 
 The [Visual Studio host topic](https://github.com/BasicNullification/VBNetFormatter/issues/6) is complete. Together with the bounded tokenizer review and VS Code host checks, this completes all 6 Foundation topics (100%). The next milestone is Indentation (0.2). Broader host matrices, automated integration, cancellation and source-changing safety remain separate work; the engine was still a no-op at this checkpoint. Source-changing behavior added afterward requires its own verification.
+
+## Source-changing indentation smoke on 2026-12-23
+
+Added [host-indent.vb](../src/test/fixtures/host-indent.vb), an intentionally uneven but supported Module with two parameterless, comment-only Sub members. It includes Unicode, sibling transitions, inline comments, and XML/interpolation-looking text inside an opaque REM comment. Keep this tracked fixture unformatted; use disposable copies under ignored `dist/` for host experiments.
+
+Repeatable procedure:
+
+1. Run the development checks, then launch **Run VB.NET Formatter** with F5. Open a disposable copy of the supported fixture in Visual Basic mode.
+2. Use LF with tabs at size 4, then a fresh CRLF copy with **Indent Using Spaces → 2**. These are per-editor options; leave default formatter and extension enablement settings unchanged.
+3. For each copy, use **Format Document With... → VB.NET Formatter**. Save only the disposable result and compare it to the [documented indentation](formatting.md#comment-only-sub-members): Module boundaries at column zero, Sub boundaries/Module comments one level in, and Sub body comments two levels in. Preserve every other character and each line ending.
+4. Invoke the same provider again on each saved output; the editor must remain clean. Repeat the existing unsupported `host-smoke.vb` check without saving changes over it.
+5. Check **Developer: Show Running Extensions** and the parent Debug Console. Record actual results and limits in the current indentation tracking topic, [issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7), rather than reopening the completed Foundation smoke topic.
+
+Observed with VS Code stable **1.151.1**, commit **5333c1dd678257d8b3d71cbd683e0923ad2d3d0d**, x64. F5 from the project launched a fresh Development Host, which restored the Bill Buddy workspace. Only this repository's fixtures/disposable copies were used; no files in that other project were edited.
+
+| Sample | Actual editor options | Result |
+| --- | --- | --- |
+| `dist/host-indent-lf.vb` | LF, UTF-8, tabs, tab size 4 | Explicit provider invocation changed indentation. Saved text matched an independently written exact expected string, including Unicode/comment contents and final LF. Second invocation left the editor clean. |
+| `dist/host-indent-crlf.vb` | CRLF, UTF-8, spaces, size 2 | Saved text matched an independently written exact expected string with two/four spaces and every CRLF retained. Second invocation left the editor clean. |
+| Tracked `src/test/fixtures/host-smoke.vb` | LF, UTF-8, tabs, tab size 4 | Explicit provider invocation left the editor clean with no tracked-file diff. Its unsupported XML/interpolation/directives/incomplete syntax remained unchanged. |
+
+The picker offered **VB.NET Formatter** alongside **VB.NET Language Support (default)** on every invocation. Running Extensions reported `basicnullification.vbnet-formatter` activation in **7 ms**, alongside VB.NET Language Support **0.1.21** (72 ms). The existing default was retained. The original unsupported fixture was selected again at the end, with the running-extensions dialog dismissed. Only the disposable CRLF editor's indentation option changed.
+
+The Debug Console contained Node deprecation warnings DEP0169 (`url.parse()`) and DEP0040 (`punycode`), as in earlier host checks; their origin was not isolated. The version CLI also emitted a Crashpad access-denied diagnostic and returned the version above; its generated local `debug.log` was removed. These diagnostics did not prevent the observed formatting checks. No formatter exception was observed in the inspected Debug Console.
+
+Validation: `npm run check` and `npm test` passed **539 tests**, including build. Automated tests now read both actual fixtures, assert supported exact output/idempotence with tabs/spaces and LF/CRLF, and assert unsupported-fixture preservation. Saved host outputs were compared independently through Node assertions; the LF file also remained equal after its second invocation. `git diff --check` and relative documentation links passed.
+
+This verifies the two sampled source-changing host combinations and the unsupported LF fixture. It does not assert exact edit arrays, host cancellation, every option/EOL combination or compatibility with every extension. Class/Structure, executable bodies and other unsupported syntax remain outside the current rule. Issue #7 remains open because its full declaration/member and nesting acceptance criteria are incomplete.

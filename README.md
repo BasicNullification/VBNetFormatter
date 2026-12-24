@@ -33,7 +33,7 @@ npm test
 
 Open the project in VS Code and press **F5** using **Run VB.NET Formatter**. In the Extension Development Host, open a `.vb` file, choose **Format Document With...**, and select **VB.NET Formatter**. Only the [supported Module shape](docs/formatting.md#comment-only-module-blocks) is formatted; other documents stay unchanged.
 
-Activation and basic coexistence with VB.NET Language Support have passed a [VS Code smoke check](docs/host-validation.md#vs-code-smoke-completion-on-2026-12-23). See the [development guide](docs/development.md#validation-and-host-smoke-tests) for the repeatable checklist and verification limits.
+Activation and basic coexistence with VB.NET Language Support have passed a [VS Code smoke check](docs/host-validation.md#vs-code-smoke-completion-on-2026-12-23), and initial indentation has passed a [source-changing host check](docs/host-validation.md#source-changing-indentation-smoke-on-2026-12-23). See the [development guide](docs/development.md#validation-and-host-smoke-tests) for the repeatable checklist and verification limits.
 
 ## Documentation and contributing
 

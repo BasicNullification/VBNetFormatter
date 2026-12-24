@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 // @ts-ignore Node built-in types are supplied when the tests are run.
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { tokenize } from '../formatter/lexer';
 import { formatDocument } from '../formatter/formatter';
 
@@ -10,6 +11,41 @@ const indentationOptions = [
 	{ tabSize: 2, insertSpaces: true },
 	{ tabSize: 4, insertSpaces: false }
 ];
+
+test('supported host fixture has exact tab and space output with LF and CRLF', () => {
+	const input = readFileSync(`${__dirname}/../../src/test/fixtures/host-indent.vb`, 'utf8').replace(/\r\n/g, '\n');
+	for (const eol of ['\n', '\r\n']) {
+		for (const options of [
+			{ tabSize: 4, insertSpaces: false },
+			{ tabSize: 2, insertSpaces: true }
+		]) {
+			const indent = options.insertSpaces ? '  ' : '\t';
+			const expected = [
+				'Module HostIndent',
+				`${indent}' module café 😀`,
+				`${indent}Sub Main() ' first`,
+				`${indent.repeat(2)}REM body <a/> $"{name}"`,
+				`${indent}End Sub`,
+				`${indent}' between`,
+				`${indent}Sub Other ( )`,
+				`${indent.repeat(2)}\u2018 second body`,
+				`${indent}End Sub`,
+				'End Module',
+				''
+			].join(eol);
+			assert.equal(formatDocument(input.replace(/\n/g, eol), options), expected);
+			assert.equal(formatDocument(expected, options), expected);
+		}
+	}
+});
+
+test('unsupported host fixture stays unchanged with tabs and spaces', () => {
+	const input = readFileSync(`${__dirname}/../../src/test/fixtures/host-smoke.vb`, 'utf8').replace(/\r\n/g, '\n');
+	for (const eol of ['\n', '\r\n']) {
+		const source = input.replace(/\n/g, eol);
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
 
 for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
 	test(`comment-only Module indentation preserves ${JSON.stringify(eol)} and is idempotent`, () => {
