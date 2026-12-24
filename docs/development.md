@@ -20,6 +20,8 @@ npm test
 
 `npm run check` runs strict TypeScript checking. `npm test` builds the project and runs the unit tests. Use `npm run build` for a build alone or `npm run watch` while developing.
 
+The npm scripts use the project's pinned TypeScript version. VS Code can use a newer bundled version: `compilerOptions.types` explicitly includes `node` so the existing `@types/node` dependency supplies built-in modules and globals such as `node:fs` and `__dirname` in both environments. TypeScript 6 no longer automatically includes every visible ambient type package; see the [types option](https://www.typescriptlang.org/tsconfig/types).
+
 Open this directory in VS Code and press F5 using **Run VB.NET Formatter** to launch an Extension Development Host. Open a `.vb` file and choose **Format Document With...**, then **VB.NET Formatter**. The provider formats the [supported Module shape](formatting.md#comment-only-module-blocks) and leaves other documents unchanged.
 
 Open `VBNetFormatter.slnx` in Visual Studio 2026 for project navigation and npm-driven builds. Install dependencies manually first; Visual Studio does not automatically run npm install in this scaffold. VS Code is the supported extension debug host.
