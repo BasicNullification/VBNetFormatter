@@ -151,3 +151,21 @@ The provider picker consistently offered our formatter alongside **VB.NET Langua
 Validation: `npm run check` and `npm test` passed **680 tests**, including build. A regression reads the actual Class fixture and verifies exact output/idempotence with LF/CRLF and all three existing indentation option samples. Independent Node assertions compared both saved host files to expected text, including after repeated invocations. `git diff --check` and relative documentation links passed.
 
 This establishes the sampled Class/Sub provider behavior and unsupported-input preservation. Class/member modifiers, constructors, parameters and executable bodies remain excluded. Exact edit arrays, cancellation, packaging and broader host/options matrices remain unverified. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) stays open: Structure, general member bodies and nesting acceptance are incomplete.
+
+## Class access-modifier smoke on 2026-12-24
+
+Added [host-class-modifiers.vb](../src/test/fixtures/host-class-modifiers.vb), an intentionally uneven supported Class with a mixed-case Public header and Public, Friend, Private, Protected and unmodified Sub siblings. It preserves Unicode comments, inline tabs and opaque XML/interpolation-looking comment contents. Keep this fixture unformatted. Follow the [source-changing smoke procedure](#source-changing-indentation-smoke-on-2026-12-23), using this fixture and replacing the outer modifier with mixed-case Friend in the CRLF copy.
+
+A fresh F5 launch opened the Development Host in the restored Bill Buddy workspace. Only this repository's fixtures and ignored disposable copies were used. Every formatting invocation explicitly selected **Format Document With... → VB.NET Formatter**.
+
+| Sample | Observed editor options | Result |
+| --- | --- | --- |
+| `dist/host-class-modifiers-lf.vb` | Visual Basic, LF, UTF-8, tabs at width 4; Public Class | Saved output matched an independently written exact expected string. Class boundaries moved to column zero, Sub boundaries/Class comments received one tab and Sub comments two. Second invocation left the editor clean; saved text remained exact. |
+| `dist/host-class-modifiers-crlf.vb` | Visual Basic, CRLF, UTF-8, spaces at width 2; Friend Class | Saved output matched the independent expectation with two/four spaces and every CRLF retained. Modifier casing, inline tabs, Unicode and comment contents remained exact. Second invocation left the editor clean; saved text remained exact. |
+| Tracked `src/test/fixtures/host-smoke.vb` | Existing Visual Basic editor | Explicit provider invocation left the editor clean with no tracked-file diff. It was selected again at the end. |
+
+The picker consistently retained **VB.NET Language Support (default)** alongside our formatter. No formatter default or extension enablement setting changed; only the disposable CRLF editor's indentation option changed. Activation timing was not measured. The inspected portion of the parent Debug Console contained MCP Diagnostics analysis/refresh/export messages, with no formatter exception observed there; this does not establish the contents of the entire console history.
+
+Validation: `npm run check` and `npm test` passed **755 tests**, including build. The new regression reads the actual fixture and checks both outer modifiers, LF/CRLF and all three existing indentation option samples for exact output/idempotence. Independent Node assertions verified both saved host outputs after repeated formatting. `git diff --check` and relative documentation links passed.
+
+This checkpoint verifies the two sampled combinations for single Class/Sub access modifiers. Combined/procedure modifiers, constructors, parameters and executable bodies remain unsupported. Exact edit arrays, cancellation, packaging and broader host/options matrices remain unverified. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) remains open because Structure, general member bodies and nesting criteria are incomplete.
