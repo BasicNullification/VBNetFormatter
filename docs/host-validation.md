@@ -113,3 +113,23 @@ The Debug Console contained Node deprecation warnings DEP0169 (`url.parse()`) an
 Validation: `npm run check` and `npm test` passed **539 tests**, including build. Automated tests now read both actual fixtures, assert supported exact output/idempotence with tabs/spaces and LF/CRLF, and assert unsupported-fixture preservation. Saved host outputs were compared independently through Node assertions; the LF file also remained equal after its second invocation. `git diff --check` and relative documentation links passed.
 
 This verifies the two sampled source-changing host combinations and the unsupported LF fixture. It does not assert exact edit arrays, host cancellation, every option/EOL combination or compatibility with every extension. Class/Structure, executable bodies and other unsupported syntax remain outside the current rule. Issue #7 remains open because its full declaration/member and nesting acceptance criteria are incomplete.
+
+## Modifier-bearing indentation smoke on 2026-12-24
+
+Added [host-modifiers.vb](../src/test/fixtures/host-modifiers.vb), an intentionally uneven supported Module with a mixed-case Public modifier and Public, Private, Friend and unmodified parameterless Subs. It retains Unicode comments, inline tabs and opaque XML/interpolation-looking comment text. Keep the tracked fixture unformatted. Follow the [source-changing smoke procedure](#source-changing-indentation-smoke-on-2026-12-23), substituting this fixture and changing the CRLF copy's outer modifier to mixed-case Friend.
+
+A fresh F5 launch from the project opened the Extension Development Host in the restored Bill Buddy workspace. Only this repository's fixtures and ignored disposable copies were used. The provider was explicitly selected through **Format Document With... → VB.NET Formatter** for every invocation.
+
+| Sample | Observed editor options | Result |
+| --- | --- | --- |
+| `dist/host-modifiers-lf.vb` | LF, UTF-8, tabs at width 4; `pUbLiC Module` | Saved output matched an independently written exact expected string. Module boundaries moved to column zero, Sub boundaries/Module comments received one tab, and Sub comments two. The second invocation left the editor clean; saved text remained exact. |
+| `dist/host-modifiers-crlf.vb` | CRLF, UTF-8, spaces at width 2; `fRiEnD Module` | Saved output matched the independent expectation with two/four spaces and every CRLF retained. Inline tabs, keyword casing, Unicode and comments remained exact. The second invocation left the editor clean; saved text remained exact. |
+| Tracked `src/test/fixtures/host-smoke.vb` | Existing Visual Basic editor | Explicit invocation left the editor clean and the tracked fixture had no diff. It was selected again after the running-extensions dialog was dismissed. |
+
+The picker continued to mark **VB.NET Language Support** as **(default)** while offering our provider separately. Running Extensions showed Language Support active (354 ms activation); the formatter's activation timing was not captured in the visible portion of that list. Successful explicit formatting supplies the provider execution evidence. No default formatter or extension enablement setting changed; only the disposable CRLF editor's indentation option changed.
+
+The inspected portion of the parent Debug Console contained MCP Diagnostics refresh/export messages and HTTP 404 failures fetching VS Code remote command-embedding caches (latest.txt and core.json). No formatter exception was observed in that portion; this is not a claim about the entire console history. The host's intentionally incomplete fixture still had three language-tooling diagnostics, separate from formatter execution.
+
+Validation: `npm run check` and `npm test` passed **605 tests**, including build. The new regression reads the actual fixture and verifies exact output/idempotence for both outer modifiers, LF/CRLF and all three existing indentation option samples. Independent Node assertions compared the saved host files to expected text after both invocations. `git diff --check` passed.
+
+This checkpoint covers the sampled modifier-bearing declarations, preservation and provider coexistence. It does not verify exact edit arrays, cancellation, packaging or a broad host/options matrix. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) remains open because Class/Structure, general member bodies and nesting are incomplete.
