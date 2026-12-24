@@ -6,7 +6,7 @@ VB.NET Formatter is a TypeScript extension with a standalone formatting engine a
 
 ## Architecture and current status
 
-The VS Code provider registers for the `vb` language mode, passes document text and indentation options to the engine, and returns no edits when the output is unchanged or the request is cancelled. The engine uses tokenized physical lines to indent one complete, standalone `Module` containing comments and supported [comment-only Sub members](formatting.md#comment-only-sub-members). It also accepts one standalone [comment-only Class](formatting.md#comment-only-class-blocks), without members or modifiers. It returns the entire source unchanged if any line falls outside these bounded shapes.
+The VS Code provider registers for the `vb` language mode, passes document text and indentation options to the engine, and returns no edits when the output is unchanged or the request is cancelled. The engine uses tokenized physical lines to indent one complete, standalone `Module` containing comments and supported [comment-only Sub members](formatting.md#comment-only-sub-members). It also accepts one standalone [comment-only Class](formatting.md#comment-only-class-blocks), with unmodified parameterless, comment-only Sub siblings and no Class modifiers. It returns the entire source unchanged if any line falls outside these bounded shapes.
 
 The tokenizer remains independent of VS Code and supplies lexical tokens to the formatting engine. It groups supported lexical shapes while preserving raw text and UTF-16 offsets. It does not resolve names, evaluate expressions or validate complete VB.NET syntax. Token recognition alone does not establish a safe formatting boundary.
 

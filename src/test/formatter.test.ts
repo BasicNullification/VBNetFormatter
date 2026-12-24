@@ -624,7 +624,15 @@ test('malformed Class boundaries and unsupported modifiers preserve the entire d
 	}
 });
 
-for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I', 'Sub Main()\nEnd Sub', 'Public Sub Main()\nEnd Sub', 'Property P As Integer', 'Structure S\nEnd Structure']) {
+for (const body of [
+	...unsupportedModuleBodies,
+	'Inherits Base',
+	'Implements I',
+	'Sub Main(x As Integer)\nEnd Sub',
+	'Public Sub Main()\nEnd Sub',
+	'Property P As Integer',
+	'Structure S\nEnd Structure'
+]) {
 	test(`unsupported Class body preserves the whole document: ${JSON.stringify(body)}`, () => {
 		const source = `  Class C\n' tentative edit\n${body}\n End Class`;
 		for (const options of indentationOptions) {
@@ -671,6 +679,117 @@ test('Class formatting retains option and whitespace safety guards', () => {
 	}
 	for (const tabSize of [1, 32]) assert.equal(formatDocument(source, { tabSize, insertSpaces: true }), `Class C\n${' '.repeat(tabSize)}' body\nEnd Class`);
 });
+
+for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+	test(`Class Sub siblings preserve ${JSON.stringify(eol)} and are idempotent`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const finalEol of ['', eol]) {
+				const source = `  Class C${eol}' class${eol}Sub First() ' header${eol}' body 😀${eol} End Sub${eol}' between${eol}\tSub Other ( )${eol}REM second${eol}End Sub${eol}' after${eol} End Class${finalEol}`;
+				const expected = `Class C${eol}${indent}' class${eol}${indent}Sub First() ' header${eol}${indent.repeat(2)}' body 😀${eol}${indent}End Sub${eol}${indent}' between${eol}${indent}Sub Other ( )${eol}${indent.repeat(2)}REM second${eol}${indent}End Sub${eol}${indent}' after${eol}End Class${finalEol}`;
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	});
+}
+
+test('Class Sub indentation preserves names, mixed EOLs, BOM, blank lines and raw comments', () => {
+	for (const name of ['Main', 'café', '\u{10400}２', '[Sub]', '[_name]', '[日本語]']) {
+		const source = `\uFEFF  ' outside\r\n  Class [café]\n\t\rSuB\t${name}\t( \t) REM header\u2028\u2018<a/> $"{name}" _\u2029 \t\n End\tSuB\u2019tail\r' class\nSub Last()\nEnd Sub\n End Class\t\n  REM outside`;
+		const expected = `\uFEFF  ' outside\r\nClass [café]\n\t\r    SuB\t${name}\t( \t) REM header\u2028        \u2018<a/> $"{name}" _\u2029 \t\n    End\tSuB\u2019tail\r    ' class\n    Sub Last()\n    End Sub\nEnd Class\t\n  REM outside`;
+		assert.equal(formatDocument(source), expected);
+		assert.equal(formatDocument(expected), expected);
+		const opaque = (text: string) =>
+			tokenize(text)
+				.filter((token) => token.kind !== 'whitespace')
+				.map(({ kind, text }) => ({ kind, text }));
+		assert.deepEqual(opaque(source), opaque(expected));
+	}
+});
+
+test('Class Subs reject constructors, modifiers and unsupported signatures after a valid sibling', () => {
+	for (const header of [
+		'Sub New()',
+		'Sub nEw()',
+		'Sub [New]()',
+		'Sub [nEw]()',
+		'Shared Sub New()',
+		'Public Sub Main()',
+		'Private Sub Main()',
+		'Friend Sub Main()',
+		'Protected Sub Main()',
+		'Protected Friend Sub Main()',
+		'Private Protected Sub Main()',
+		'Shared Sub Main()',
+		'Async Sub Main()',
+		'Partial Sub Main()',
+		'Overrides Sub Main()',
+		'Overloads Sub Main()',
+		'<Attr> Sub Main()',
+		'Sub Main(x As Integer)',
+		'Sub Main(Of T)()',
+		'Sub Main',
+		'Sub Main() Handles x.Click',
+		'Sub Main() Implements I.Main',
+		'Sub Main() extra',
+		'Sub',
+		'Sub _()',
+		'Sub[Main]()',
+		'Sub [unfinished()',
+		'Sub Main$()',
+		'Sub Main(',
+		'Sub Main(())',
+		'Sub Main() : End Sub',
+		'Sub Main( _\n)',
+		'Sub\u2003Main()',
+		'Sub Main(\u00A0)',
+		'Sub Main()\u3000'
+	]) {
+		const source = `  Class C\nSub First()\n' tentative edit\nEnd Sub\n${header}\n' body\nEnd Sub\nEnd Class`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+test('Class Sub boundaries cannot close a different parent or permit nesting', () => {
+	for (const contents of [
+		"Sub Main()\n' incomplete",
+		'Sub Main()\nEnd Class',
+		'Sub Main()\nEnd Module',
+		'Sub Main()\nEnd Function',
+		'Sub Main()\nEnd [Sub]',
+		'Sub Main()\nEnd Sub extra',
+		'Sub Main()\nSub Nested()\nEnd Sub\nEnd Sub',
+		'End Sub',
+		'Sub Main()\nEnd Sub\nEnd Sub',
+		'Sub First()\nEnd Sub\nSub Incomplete()',
+		'Sub Main()\nClass Nested\nEnd Class\nEnd Sub',
+		'Sub Main()\nModule M\nEnd Module\nEnd Sub'
+	]) {
+		const source = `  Class C\n' tentative edit\n${contents}\nEnd Class`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+	for (const source of [
+		'  Class C\nSub Main()\nEnd Sub\nEnd Module',
+		'  Module M\nSub Main()\nEnd Sub\nEnd Class',
+		'  Class C\nSub Main()\nEnd Sub',
+		'  Class C\nSub Main()\nEnd Sub\nEnd Class\nSub Other()\nEnd Sub',
+		'  Class C\nSub Main()\nEnd Sub\nEnd Class\nModule M\nEnd Module'
+	])
+		assert.equal(formatDocument(source), source);
+});
+
+for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main()', 'Inherits Base', 'Implements I']) {
+	test(`Class Subs preserve unsupported content and class-level code: ${JSON.stringify(body)}`, () => {
+		for (const contents of [`Sub Main()\n' body\n${body}\nEnd Sub`, `Sub First()\nEnd Sub\n${body}\nSub Last()\nEnd Sub`]) {
+			const source = `  Class C\n' tentative class edit\n${contents}\nEnd Class`;
+			for (const options of indentationOptions) {
+				assert.equal(formatDocument(source, options), source);
+				assert.equal(formatDocument(formatDocument(source, options), options), source);
+			}
+		}
+	});
+}
 
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
