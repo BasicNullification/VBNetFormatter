@@ -11,7 +11,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	const parts = source.slice(bom.length).split(/(\r\n|[\r\n\u2028\u2029])/);
 	const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
 	let state: 'before' | 'module' | 'sub' | 'class' | 'structure' | 'after' = 'before';
-	let subParent: 'module' | 'class' = 'module';
+	let subParent: 'module' | 'class' | 'structure' = 'module';
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -48,11 +48,11 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		} else if (state === 'before' && first === 'structure' && content.length === 2 && isName) {
 			state = 'structure';
 		} else if (
-			(state === 'module' || state === 'class') &&
+			(state === 'module' || state === 'class' || state === 'structure') &&
 			first === 'sub' &&
 			content.length === 4 &&
 			isName &&
-			(state !== 'class' || !['new', '[new]'].includes(second.text.toLowerCase())) &&
+			(state === 'module' || !['new', '[new]'].includes(second.text.toLowerCase())) &&
 			content[2]!.kind === 'other' &&
 			content[2]!.text === '(' &&
 			content[3]!.kind === 'other' &&

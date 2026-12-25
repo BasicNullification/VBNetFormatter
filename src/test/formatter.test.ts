@@ -684,7 +684,6 @@ test('malformed Structure boundaries and unsupported modifiers preserve the enti
 
 for (const body of [
 	...unsupportedModuleBodies,
-	'Sub Main()\nEnd Sub',
 	'Public Sub Main()\nEnd Sub',
 	'Inherits Base',
 	'Implements I',
@@ -864,6 +863,125 @@ test('Class formatting retains option and whitespace safety guards', () => {
 	}
 	for (const tabSize of [1, 32]) assert.equal(formatDocument(source, { tabSize, insertSpaces: true }), `Class C\n${' '.repeat(tabSize)}' body\nEnd Class`);
 });
+
+for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+	test(`Structure Sub siblings preserve ${JSON.stringify(eol)} and are idempotent`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const finalEol of ['', eol]) {
+				const source = `  Structure C${eol}' structure${eol}Sub First() ' header${eol}' body 😀${eol} End Sub${eol}' between${eol}\tSub Other ( )${eol}REM second${eol}End Sub${eol}' after${eol} End Structure${finalEol}`;
+				const expected = `Structure C${eol}${indent}' structure${eol}${indent}Sub First() ' header${eol}${indent.repeat(2)}' body 😀${eol}${indent}End Sub${eol}${indent}' between${eol}${indent}Sub Other ( )${eol}${indent.repeat(2)}REM second${eol}${indent}End Sub${eol}${indent}' after${eol}End Structure${finalEol}`;
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	});
+}
+
+test('Structure Sub indentation preserves names, mixed EOLs, BOM, blank lines and raw comments', () => {
+	for (const name of ['Main', 'café', '\u{10400}２', '[Sub]', '[_name]', '[日本語]']) {
+		const source = `\uFEFF  ' outside\r\n  Structure [café]\n\t\rSuB\t${name}\t( \t) REM header\u2028\u2018<a/> $"{name}" _\u2029 \t\n End\tSuB\u2019tail\r' structure\nSub Last()\nEnd Sub\n End Structure\t\n  REM outside`;
+		const expected = `\uFEFF  ' outside\r\nStructure [café]\n\t\r    SuB\t${name}\t( \t) REM header\u2028        \u2018<a/> $"{name}" _\u2029 \t\n    End\tSuB\u2019tail\r    ' structure\n    Sub Last()\n    End Sub\nEnd Structure\t\n  REM outside`;
+		assert.equal(formatDocument(source), expected);
+		assert.equal(formatDocument(expected), expected);
+		const opaque = (text: string) =>
+			tokenize(text)
+				.filter((token) => token.kind !== 'whitespace')
+				.map(({ kind, text }) => ({ kind, text }));
+		assert.deepEqual(opaque(source), opaque(expected));
+	}
+});
+
+test('Structure Subs reject constructors, unsupported modifiers and malformed signatures after a valid sibling', () => {
+	for (const header of [
+		'Sub New()',
+		'Sub nEw()',
+		'Sub [New]()',
+		'Sub [nEw]()',
+		'Shared Sub New()',
+		'Public Sub Main()',
+		'Friend Sub Main()',
+		'Private Sub Main()',
+		'Protected Sub Main()',
+		'PublicSub Main()',
+		'[Sub] Main()',
+		'Public Public Sub Main()',
+		'Private Private Sub Main()',
+		'Friend Friend Sub Main()',
+		'Protected Protected Sub Main()',
+		'Protected Friend Sub Main()',
+		'Private Protected Sub Main()',
+		'Shared Sub Main()',
+		'Async Sub Main()',
+		'Partial Sub Main()',
+		'Overrides Sub Main()',
+		'Overloads Sub Main()',
+		'<Attr> Sub Main()',
+		'Sub Main(x As Integer)',
+		'Sub Main(Of T)()',
+		'Sub Main',
+		'Sub Main() Handles x.Click',
+		'Sub Main() Implements I.Main',
+		'Sub Main() extra',
+		'Sub',
+		'Sub _()',
+		'Sub[Main]()',
+		'Sub [unfinished()',
+		'Sub Main$()',
+		'Sub Main(',
+		'Sub Main(())',
+		'Sub Main() : End Sub',
+		'Sub Main( _\n)',
+		'Sub\u2003Main()',
+		'Sub Main(\u00A0)',
+		'Sub Main()\u3000'
+	]) {
+		const source = `  Structure C\nSub First()\n' tentative edit\nEnd Sub\n${header}\n' body\nEnd Sub\nEnd Structure`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+test('Structure Sub boundaries cannot close a different parent or permit nesting', () => {
+	for (const contents of [
+		"Sub Main()\n' incomplete",
+		'Sub Main()\nEnd Structure',
+		'Sub Main()\nEnd Class',
+		'Sub Main()\nEnd Module',
+		'Sub Main()\nEnd Function',
+		'Sub Main()\nEnd [Sub]',
+		'Sub Main()\nEnd Sub extra',
+		'Sub Main()\nSub Nested()\nEnd Sub\nEnd Sub',
+		'End Sub',
+		'Sub Main()\nEnd Sub\nEnd Sub',
+		'Sub First()\nEnd Sub\nSub Incomplete()',
+		'Sub Main()\nStructure Nested\nEnd Structure\nEnd Sub',
+		'Sub Main()\nClass C\nEnd Class\nEnd Sub',
+		'Sub Main()\nModule M\nEnd Module\nEnd Sub'
+	]) {
+		const source = `  Structure C\n' tentative edit\n${contents}\nEnd Structure`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+	for (const source of [
+		'  Structure C\nSub Main()\nEnd Sub\nEnd Module',
+		'  Module M\nSub Main()\nEnd Sub\nEnd Structure',
+		'  Structure C\nSub Main()\nEnd Sub',
+		'  Structure C\nSub Main()\nEnd Sub\nEnd Structure\nSub Other()\nEnd Sub',
+		'  Structure C\nSub Main()\nEnd Sub\nEnd Structure\nModule M\nEnd Module'
+	])
+		assert.equal(formatDocument(source), source);
+});
+
+for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main()', 'Inherits Base', 'Implements I', 'Structure Nested\nEnd Structure', 'Function F()\nEnd Function']) {
+	test(`Structure Subs preserve unsupported content and structure-level code: ${JSON.stringify(body)}`, () => {
+		for (const contents of [`Sub Main()\n' body\n${body}\nEnd Sub`, `Sub First()\nEnd Sub\n${body}\nSub Last()\nEnd Sub`]) {
+			const source = `  Structure C\n' tentative structure edit\n${contents}\nEnd Structure`;
+			for (const options of indentationOptions) {
+				assert.equal(formatDocument(source, options), source);
+				assert.equal(formatDocument(formatDocument(source, options), options), source);
+			}
+		}
+	});
+}
 
 for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
 	test(`Class Sub siblings preserve ${JSON.stringify(eol)} and are idempotent`, () => {
