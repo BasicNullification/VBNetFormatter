@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Tokenizer reference](tokenizer.md)
 
-The standalone engine currently supports bounded standalone Module and comment-only Class shapes. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts.
+The standalone engine currently supports bounded standalone Module, Class and comment-only Structure shapes. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts.
 
 ## Comment-only Module blocks
 
@@ -69,6 +69,18 @@ End Class
 
 This bounded shape follows Microsoft's [Class syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/class-statement#syntax), excluding other Class modifiers, attributes, type parameters, Inherits/Implements clauses and members other than the bounded Subs described here. Subs follow the same lexical name, explicit empty-parentheses, ASCII spacing and preservation rules as the Module subset, with one optional `Public`, `Friend`, `Private` or `Protected` modifier before `Sub`, separated by ASCII spaces/tabs. Modifier casing and inline whitespace remain exact, and modified/unmodified siblings may coexist. This follows the [Sub access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts) and the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules): `Protected` is accepted on these Class members while remaining excluded from Module Subs and top-level headers. Repeated/combined access modifiers (including `Protected Friend` and `Private Protected`) and other procedure modifiers remain unsupported. Each Sub must be complete and directly inside its Class; nesting, parameters, Handles/Implements clauses and executable statements are excluded. Constructor-shaped names `New` and `[New]` (case-insensitively) are conservatively excluded; Microsoft documents the `New` constructor form in [Sub parts](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts). Nested classes and multiple/mixed top-level declarations are also excluded. Any unsupported line preserves the entire document, including tentative indentation changes.
 
+## Comment-only Structure blocks
+
+A document may instead contain one unmodified `Structure name` declaration, blank/comment-only body lines and one `End Structure` terminator. Blank lines/comments may precede or follow the block, and both boundaries may have trailing comments. Boundaries move to column zero; body comments receive one editor-configured indentation level. For example, four-space indentation produces:
+
+```vb
+Structure Example
+    ' Keep this text exactly.
+End Structure
+```
+
+Names follow the same lexical word/bracketed-identifier and ASCII separation checks as Module names. Casing, inline/trailing spacing, comment contents, blank-line whitespace, Unicode, BOM and physical line endings remain exact. This bounded shape follows Microsoft's [Structure syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/structure-statement#syntax); it does not validate declarations or compiler semantics. All Structure modifiers, members (including comment-only Subs), type parameters, attributes, Inherits/Implements clauses and nested/mixed declarations remain unsupported. An incomplete boundary or unsupported line preserves the entire document, including tentative indentation changes.
+
 ## Options and preservation
 
 The engine receives `tabSize` and `insertSpaces` from the editor. Spaces use `tabSize` characters per level; tabs use one tab. A positive integer tab size from 1 through 32 is supported. Invalid or unsupported option values return the original source without throwing or allocating an excessive indentation string. These are editor options, not new extension-specific settings.
@@ -77,6 +89,8 @@ CRLF, LF, CR, U+2028 and U+2029 are preserved individually, including mixed line
 
 ## Unsupported contexts and verification
 
-Other member declarations/bodies, Structure/Namespace blocks, unsupported Class members/modifiers, multiple or nested declarations, unsupported Module/Sub modifiers, attributes, Option/Imports statements, directives, continuations and incomplete boundaries are not formatted. Strings, interpolation and XML outside comments also cause whole-document preservation, even when the tokenizer recognizes an individual literal. This includes multiline XML text and attributes containing apparent VB declarations or comments.
+Other member declarations/bodies, Namespace blocks, Structure members/modifiers, unsupported Class members/modifiers, multiple or nested declarations, unsupported Module/Sub modifiers, attributes, Option/Imports statements, directives, continuations and incomplete boundaries are not formatted. Strings, interpolation and XML outside comments also cause whole-document preservation, even when the tokenizer recognizes an individual literal. This includes multiline XML text and attributes containing apparent VB declarations or comments.
+
+Structure indentation currently has automated coverage only: exact output with spaces/tabs, preservation and idempotence, and whole-document fallback for unsupported input. No Structure host smoke check has been run.
 
 Tests verify exact Module/Sub and comment-only Class output and sibling transitions with spaces/tabs, idempotence, unchanged non-whitespace tokens, mixed line endings/BOM/Unicode, and whole-document fallback after tentative edits. The existing unsupported-syntax preservation fixtures remain unchanged. A [source-changing VS Code host smoke check](host-validation.md#source-changing-indentation-smoke-on-2026-12-23) verified LF/tabs at size 4 and CRLF/spaces at size 2, repeated formatting and unchanged unsupported input. A subsequent [modifier-bearing host check](host-validation.md#modifier-bearing-indentation-smoke-on-2026-12-24) verified Public/Friend Modules with mixed Sub access modifiers in the same two option/EOL combinations. A [Class/Sub host check](host-validation.md#class-member-indentation-smoke-on-2026-12-24) verified unmodified Class members with exact saved output, repeated formatting and unsupported-input preservation in the same two option/EOL combinations. A subsequent [Class access-modifier host check](host-validation.md#class-access-modifier-smoke-on-2026-12-24) verified Public/Friend Class headers and Public/Friend/Private/Protected Sub members in those two option/EOL combinations, including repeated formatting and unsupported-input preservation. Broader host matrices and cancellation remain unverified. These tests do not establish complete VB.NET syntax validation or broad host compatibility.

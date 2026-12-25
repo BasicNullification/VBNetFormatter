@@ -227,7 +227,6 @@ test('incomplete or unsupported Module boundaries leave all source unchanged', (
 		'  Protected Module M\nEnd Module',
 		'  <Attr> Module M\nEnd Module',
 		'  Private Class M\nEnd Class',
-		'  Structure M\nEnd Structure',
 		'  Module M\nEnd Module\nModule N\nEnd Module',
 		'  Namespace N\nModule M\nEnd Module\nEnd Namespace',
 		'  Option Strict On\nModule M\nEnd Module',
@@ -615,6 +614,135 @@ for (const body of unsupportedModuleBodies) {
 		}
 	});
 }
+
+for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+	test(`comment-only Structure indentation preserves ${JSON.stringify(eol)} and is idempotent`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const finalEol of ['', eol]) {
+				for (const name of ['C', 'café', '\u{10400}２', '[Structure]', '[_name]', '[日本語]']) {
+					const source = ` \tStRuCtUrE\t${name}  ' header${eol}' body 😀${eol}\tREM more${eol} \teNd\tStRuCtUrE${finalEol}`;
+					const expected = `StRuCtUrE\t${name}  ' header${eol}${indent}' body 😀${eol}${indent}REM more${eol}eNd\tStRuCtUrE${finalEol}`;
+					assert.equal(formatDocument(source, options), expected);
+					assert.equal(formatDocument(expected, options), expected);
+				}
+			}
+		}
+	});
+}
+
+test('Structure indentation preserves mixed EOLs, BOM, blank lines and opaque comments', () => {
+	const source = '\uFEFF  \' outside\r\n  Structure [café]\u2019header\n \t\r\u2018<a/> $"{name}" _\u2028REM\u2003End Structure\u2029 End Structure\t\r\n\tREM outside';
+	const expected = '\uFEFF  \' outside\r\nStructure [café]\u2019header\n \t\r    \u2018<a/> $"{name}" _\u2028    REM\u2003End Structure\u2029End Structure\t\r\n\tREM outside';
+	assert.equal(formatDocument(source), expected);
+	assert.equal(formatDocument(expected), expected);
+	const opaque = (text: string) =>
+		tokenize(text)
+			.filter((token) => token.kind !== 'whitespace')
+			.map(({ kind, text }) => ({ kind, text }));
+	assert.deepEqual(opaque(source), opaque(expected));
+	assert.equal(formatDocument('  Structure C\n\tEnd Structure  '), 'Structure C\nEnd Structure  ');
+	assert.equal(formatDocument('  Structure C REM header\n \t\n End Structure'), 'Structure C REM header\n \t\nEnd Structure');
+});
+
+test('malformed Structure boundaries and unsupported modifiers preserve the entire document', () => {
+	for (const header of [
+		'Public Structure C',
+		'Friend Structure C',
+		'Structure',
+		'Structure _',
+		'Structure[C]',
+		'Structure [unfinished',
+		'Structure [bad name]',
+		'Structure C$',
+		'Structure C extra',
+		'Structure C()',
+		'Structure C(Of T)',
+		'Structure C : End Structure',
+		'Structure _\nC',
+		'Public Private Structure C',
+		'Friend Partial Structure C',
+		'Private Structure C',
+		'Protected Structure C',
+		'Protected Friend Structure C',
+		'Private Protected Structure C',
+		'Partial Structure C',
+		'MustInherit Structure C',
+		'NotInheritable Structure C',
+		'Shadows Structure C',
+		'<Attr> Structure C',
+		'[Structure] C'
+	]) {
+		const source = `  ${header}\n' body\n End Structure`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+	for (const tail of ['', 'End', 'End Module', 'End Class', 'End [Structure]', 'EndStructure', 'End Structure extra', 'End Structure()', 'End Structure :']) {
+		const source = `  Structure C\n' tentative edit\n ${tail}`;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
+for (const body of [
+	...unsupportedModuleBodies,
+	'Sub Main()\nEnd Sub',
+	'Public Sub Main()\nEnd Sub',
+	'Inherits Base',
+	'Implements I',
+	'Sub Main(x As Integer)\nEnd Sub',
+	'Public Shared Sub Main()\nEnd Sub',
+	'Property P As Integer',
+	'Structure S\nEnd Structure'
+]) {
+	test(`unsupported Structure body preserves the whole document: ${JSON.stringify(body)}`, () => {
+		const source = `  Structure C\n' tentative edit\n${body}\n End Structure`;
+		for (const options of indentationOptions) {
+			assert.equal(formatDocument(source, options), source);
+			assert.equal(formatDocument(formatDocument(source, options), options), source);
+		}
+	});
+}
+
+test('Structure formatting declines mixed declarations, nesting and unsupported surrounding code', () => {
+	for (const source of [
+		'  Structure C\nEnd Structure\nStructure D\nEnd Structure',
+		'  Structure C\nEnd Structure\nClass D\nEnd Class',
+		'  Class D\nEnd Class\nStructure C\nEnd Structure',
+		'  Structure C\nClass D\nEnd Class\nEnd Structure',
+		'  Class D\nStructure C\nEnd Structure\nEnd Class',
+		'  Structure C\nEnd Structure\nModule M\nEnd Module',
+		'  Module M\nEnd Module\nStructure C\nEnd Structure',
+		'  Structure C\nStructure D\nEnd Structure\nEnd Structure',
+		'  Module M\nStructure C\nEnd Structure\nEnd Module',
+		'  Structure C\nModule M\nEnd Module\nEnd Structure',
+		'  Namespace N\nStructure C\nEnd Structure\nEnd Namespace',
+		'  Imports System\nStructure C\nEnd Structure',
+		'  Option Strict On\nStructure C\nEnd Structure',
+		'  Structure C\nEnd Structure\nunknown',
+		'<a attr="\nStructure C\nEnd Structure\n">',
+		'<a>\nStructure C\nEnd Structure\n</a>',
+		'<!--\nStructure C\nEnd Structure\n-->',
+		'<![CDATA[\nStructure C\nEnd Structure\n]]>'
+	]) {
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+test('Structure formatting retains option and whitespace safety guards', () => {
+	for (const separator of ['\u00A0', '\u2003', '\u3000', '\u0000', '\v', '\f', '\u0085', '\uFEFF']) {
+		for (const source of [
+			` ${separator}Structure C\n' body\n End Structure`,
+			` Structure${separator}C\n' body\n End Structure`,
+			` Structure C\n${separator}' body\n End Structure`,
+			` Structure C\n' body\n End${separator}Structure`
+		])
+			assert.equal(formatDocument(source), source);
+	}
+	const source = "  Structure C\n' body\n End Structure";
+	for (const tabSize of [0, -1, 1.5, NaN, Infinity, 33]) {
+		for (const insertSpaces of [true, false]) assert.equal(formatDocument(source, { tabSize, insertSpaces }), source);
+	}
+	for (const tabSize of [1, 32]) assert.equal(formatDocument(source, { tabSize, insertSpaces: true }), `Structure C\n${' '.repeat(tabSize)}' body\nEnd Structure`);
+});
 
 for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
 	test(`comment-only Class indentation preserves ${JSON.stringify(eol)} and is idempotent`, () => {
