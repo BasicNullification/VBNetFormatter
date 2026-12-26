@@ -672,8 +672,6 @@ test('Structure indentation preserves mixed EOLs, BOM, blank lines and opaque co
 
 test('malformed Structure boundaries and unsupported modifiers preserve the entire document', () => {
 	for (const header of [
-		'Public Structure C',
-		'Friend Structure C',
 		'Structure',
 		'Structure _',
 		'Structure[C]',
@@ -1114,6 +1112,145 @@ for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main
 			for (const options of indentationOptions) {
 				assert.equal(formatDocument(source, options), source);
 				assert.equal(formatDocument(formatDocument(source, options), options), source);
+			}
+		}
+	});
+}
+
+for (const modifier of ['Public', 'Friend', 'pUbLiC', 'fRiEnD']) {
+	test(`Structure header access modifier preserves spelling, spacing and indentation: ${modifier}`, () => {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+				for (const finalEol of ['', eol]) {
+					for (const name of ['C', 'café', '\u{10400}２', '[Structure]', '[日本語]']) {
+						const source = ` \t${modifier}\tStRuCtUrE ${name}  REM header${eol}' structure${eol}Sub Main()${eol}' body 😀${eol} End Sub${eol}' after${eol} End Structure${finalEol}`;
+						const expected = `${modifier}\tStRuCtUrE ${name}  REM header${eol}${indent}' structure${eol}${indent}Sub Main()${eol}${indent.repeat(2)}' body 😀${eol}${indent}End Sub${eol}${indent}' after${eol}End Structure${finalEol}`;
+						assert.equal(formatDocument(source, options), expected);
+						assert.equal(formatDocument(expected, options), expected);
+					}
+				}
+			}
+		}
+	});
+}
+
+test('modified Structure headers retain empty bodies, BOM, mixed EOLs and opaque contents', () => {
+	for (const modifier of ['Public', 'Friend']) {
+		const source = `\uFEFF  ' outside\r\n \t${modifier} Structure [café]\u2019header\n \t\r' structure\u2028Sub First()\n' body <a/> $"{name}"\u2029 End Sub\rSub Other ( )\nEnd Sub\n' after\n End Structure\t\n  REM outside`;
+		const expected = `\uFEFF  ' outside\r\n${modifier} Structure [café]\u2019header\n \t\r    ' structure\u2028    Sub First()\n        ' body <a/> $"{name}"\u2029    End Sub\r    Sub Other ( )\n    End Sub\n    ' after\nEnd Structure\t\n  REM outside`;
+		assert.equal(formatDocument(source), expected);
+		assert.equal(formatDocument(expected), expected);
+		const opaque = (text: string) =>
+			tokenize(text)
+				.filter((token) => token.kind !== 'whitespace')
+				.map(({ kind, text }) => ({ kind, text }));
+		assert.deepEqual(opaque(source), opaque(expected));
+		assert.equal(formatDocument(`  ${modifier} Structure C\n End Structure`), `${modifier} Structure C\nEnd Structure`);
+	}
+});
+
+test('Structure headers reject unsupported, repeated, combined and malformed prefixes', () => {
+	for (const prefix of [
+		'Private',
+		'Protected',
+		'Protected Friend',
+		'Friend Protected',
+		'Private Protected',
+		'Public Public',
+		'Friend Friend',
+		'Public Friend',
+		'Friend Public',
+		'Public Private',
+		'Private Public',
+		'Friend Private',
+		'Private Friend',
+		'Public Protected',
+		'Protected Public',
+		'Shared',
+		'Public Shared',
+		'Partial',
+		'Public Partial',
+		'Friend Partial',
+		'Partial Friend',
+		'MustInherit',
+		'Public MustInherit',
+		'NotInheritable',
+		'Friend NotInheritable',
+		'Shadows',
+		'Public Shadows',
+		'[Public]',
+		'Public_',
+		'Public$'
+	]) {
+		const source = `  ${prefix} Structure C\n' body\n End Structure`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+	for (const header of [
+		'Public',
+		'Friend Structure',
+		'PublicStructure C',
+		'Public [Structure] C',
+		'Public Structure[C]',
+		'Public Structure _',
+		'Public Structure [unfinished',
+		'Public Structure C$',
+		'Public Structure C extra',
+		'Public Structure C()',
+		'Friend Structure C(Of T)',
+		'Public\u2003Structure C',
+		'Friend\u00A0Structure C',
+		'Public\uFEFFStructure C',
+		'Public _\nStructure C',
+		"Public 'comment\nStructure C",
+		'Public\nStructure C',
+		'<Attr> Public Structure C'
+	]) {
+		const source = `  ${header}\n' body\n End Structure`;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
+test('Structure header modifiers cannot migrate into member or nested declaration contexts', () => {
+	for (const source of [
+		"  Public Structure C\n' incomplete",
+		'  Friend Structure C\nSub Main()\nEnd Structure',
+		'  Public Structure C\nPublic End Structure',
+		'  Friend Structure C\nEnd Module',
+		'  Public Structure C\nEnd Structure\nFriend Structure D\nEnd Structure',
+		'  Module M\nPublic Structure C\nEnd Structure\nEnd Module',
+		'  Structure C\nFriend Structure D\nEnd Structure\nEnd Structure',
+		'  Public Structure C\nSub Main()\nPublic Structure D\nEnd Structure\nEnd Sub\nEnd Structure'
+	])
+		assert.equal(formatDocument(source), source);
+	for (const modifier of ['Public', 'Friend']) {
+		for (const header of [
+			'Public Sub Main()',
+			'Friend Sub Main()',
+			'Private Sub Main()',
+			'Protected Sub Main()',
+			'Public Shared Sub Main()',
+			'Friend Partial Sub Main()',
+			'Private Async Sub Main()',
+			'Protected Friend Sub Main()',
+			'Sub New()',
+			'Sub [New]()'
+		]) {
+			const source = `  ${modifier} Structure C\nSub First()\n' tentative edit\nEnd Sub\n${header}\nEnd Sub\nEnd Structure`;
+			assert.equal(formatDocument(source), source);
+		}
+	}
+});
+
+for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I', 'Exit Sub', 'Return', 'Structure Nested\nEnd Structure']) {
+	test(`Structure access modifiers retain whole-document fallback: ${JSON.stringify(body)}`, () => {
+		for (const modifier of ['Public', 'Friend']) {
+			for (const contents of [body, `Sub Main()\n' tentative edit\n${body}\nEnd Sub`]) {
+				const source = `  ${modifier} Structure C\n' structure\n${contents}\n End Structure`;
+				for (const options of indentationOptions) {
+					assert.equal(formatDocument(source, options), source);
+					assert.equal(formatDocument(formatDocument(source, options), options), source);
+				}
 			}
 		}
 	});

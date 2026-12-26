@@ -32,7 +32,11 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			const access = modifier.text.toLowerCase();
 			if ((state === 'before' && access !== 'public' && access !== 'friend') || (state === 'module' && access === 'protected')) return source;
 			const keyword = content[0];
-			if (keyword?.kind !== 'word' || !(state === 'before' ? ['module', 'class'] : ['sub']).includes(keyword.text.toLowerCase()) || keyword.offset === modifier.offset + modifier.text.length)
+			if (
+				keyword?.kind !== 'word' ||
+				!(state === 'before' ? ['module', 'class', 'structure'] : ['sub']).includes(keyword.text.toLowerCase()) ||
+				keyword.offset === modifier.offset + modifier.text.length
+			)
 				return source;
 		}
 		if ((content.length !== 2 && content.length !== 4) || content[0]!.kind !== 'word') return source;
