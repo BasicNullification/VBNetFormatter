@@ -205,3 +205,21 @@ The picker retained **VB.NET Language Support (default)** alongside our formatte
 Validation: `npm run check` and `npm test` passed **907 tests**, including build. The new regression reads the actual fixture and checks both outer modifiers, LF/CRLF and all three existing indentation option samples for exact output/idempotence. Independent Node assertions verified both saved host outputs, including after repeated formatting. `git diff --check` and relative documentation links passed.
 
 This establishes the two sampled Structure/Sub access-modifier combinations and unsupported-input preservation. Protected Structure Subs, combined/procedure modifiers, constructors, parameters, executable bodies and nested declarations remain unsupported. Exact edit arrays, cancellation, packaging and broader host/options matrices remain unverified. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) stays open because general member bodies and nesting acceptance remain incomplete.
+
+## Module Function smoke on 2026-12-27
+
+Added [host-functions.vb](../src/test/fixtures/host-functions.vb), an intentionally uneven supported Module mixing Private/Friend Subs with unmodified parameterless, comment-only Functions returning simple Integer/String types. It retains mixed keyword casing, a bracketed name, inline tabs, Unicode comments and opaque XML/interpolation-looking comment text. Keep this fixture unformatted. Follow the [source-changing smoke procedure](#source-changing-indentation-smoke-on-2026-12-23), using it for both disposable copies.
+
+A fresh F5 launch opened the Development Host in the restored Bill Buddy workspace. Only this repository's fixtures and ignored disposable copies were used. Every formatting invocation explicitly selected **Format Document With... → VB.NET Formatter**.
+
+| Sample | Observed editor options | Result |
+| --- | --- | --- |
+| `dist/host-functions-lf.vb` | Visual Basic, LF, UTF-8, tabs at width 4 | Saved output matched an independently written exact expected string. Module boundaries moved to column zero, Sub/Function boundaries and Module comments received one tab, and Function comments two. Second invocation left the editor clean; saved text remained exact. |
+| `dist/host-functions-crlf.vb` | Visual Basic, CRLF, UTF-8, spaces at width 2 | Saved output matched the independent expectation with two/four spaces and every CRLF retained. Keyword casing, inline tabs, Unicode and comment contents remained exact. Second invocation left the editor clean; saved text remained exact. |
+| Tracked `src/test/fixtures/host-smoke.vb` | Existing Visual Basic editor | Explicit provider invocation left the editor clean with no tracked-file diff. It remained selected at the end. |
+
+The picker retained **VB.NET Language Support (default)** alongside our formatter. No formatter default or extension enablement setting changed; only the disposable CRLF editor's indentation option changed. Activation timing was not measured. The inspected portion of the parent Debug Console contained MCP Diagnostics analysis, refresh and export messages, with no formatter exception observed there; this is not a review of the entire console history. These comment-only Function samples are formatting inputs, not assertions of compiler-clean or warning-free code.
+
+Validation: `npm run check` and `npm test` passed **945 tests**, including build. The new regression reads the actual fixture and checks LF/CRLF and all three existing indentation option samples for exact output/idempotence. Independent Node assertions verified both saved host outputs, including after repeated formatting. `git diff --check` and relative documentation links passed.
+
+This establishes the two sampled Module Function combinations, mixed Sub/Function transitions and unsupported-input preservation. Function modifiers, parameters, complex return types, executable bodies and Class/Structure Functions remain unsupported. Exact edit arrays, cancellation, packaging and broader host/options matrices remain unverified. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) stays open because general member bodies and nesting acceptance remain incomplete.
