@@ -187,3 +187,21 @@ The picker retained **VB.NET Language Support (default)** alongside our formatte
 Validation: `npm run check` and `npm test` passed **833 tests**, including build. The new regression reads the actual fixture and checks LF/CRLF and all three existing indentation option samples for exact output/idempotence. Independent Node assertions verified both saved host outputs, including after repeated formatting. `git diff --check` and relative documentation links passed.
 
 This establishes the two sampled Structure/Sub provider combinations and unsupported-input preservation. Structure/Sub modifiers, constructors, parameters, executable bodies and nested declarations remain unsupported. Exact edit arrays, cancellation, packaging and broader host/options matrices remain unverified. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) stays open because general member bodies and nesting acceptance remain incomplete.
+
+## Structure access-modifier smoke on 2026-12-27
+
+Added [host-structure-modifiers.vb](../src/test/fixtures/host-structure-modifiers.vb), an intentionally uneven supported Structure with a mixed-case Public header and Public, Friend, Private and unmodified Sub siblings. It retains inline tabs, Unicode comments and opaque XML/interpolation-looking comment text. Keep this fixture unformatted. Follow the [source-changing smoke procedure](#source-changing-indentation-smoke-on-2026-12-23), replacing the outer modifier with mixed-case Friend in the disposable CRLF copy.
+
+A fresh F5 launch opened the Development Host in the restored Bill Buddy workspace. Only this repository's fixtures and ignored disposable copies were used. Every formatting invocation explicitly selected **Format Document With... → VB.NET Formatter**.
+
+| Sample | Observed editor options | Result |
+| --- | --- | --- |
+| `dist/host-structure-modifiers-lf.vb` | Visual Basic, LF, UTF-8, tabs at width 4; Public Structure | Saved output matched an independently written exact expected string. Structure boundaries moved to column zero, Sub boundaries/Structure comments received one tab and Sub body comments two. Second invocation left the editor clean; saved text remained exact. |
+| `dist/host-structure-modifiers-crlf.vb` | Visual Basic, CRLF, UTF-8, spaces at width 2; Friend Structure | Saved output matched the independent expectation with two/four spaces and every CRLF retained. Modifier casing, inline tabs, Unicode and comment contents remained exact. Second invocation left the editor clean; saved text remained exact. |
+| Tracked `src/test/fixtures/host-smoke.vb` | Existing Visual Basic editor | Explicit provider invocation left the editor clean with no tracked-file diff. It remained selected at the end. |
+
+The picker retained **VB.NET Language Support (default)** alongside our formatter. No formatter default or extension enablement setting changed; only the disposable CRLF editor's indentation option changed. Activation timing was not measured. The inspected portion of the parent Debug Console contained MCP Diagnostics background-analysis, refresh and export messages, with no formatter exception observed there; this is not a review of the entire console history.
+
+Validation: `npm run check` and `npm test` passed **907 tests**, including build. The new regression reads the actual fixture and checks both outer modifiers, LF/CRLF and all three existing indentation option samples for exact output/idempotence. Independent Node assertions verified both saved host outputs, including after repeated formatting. `git diff --check` and relative documentation links passed.
+
+This establishes the two sampled Structure/Sub access-modifier combinations and unsupported-input preservation. Protected Structure Subs, combined/procedure modifiers, constructors, parameters, executable bodies and nested declarations remain unsupported. Exact edit arrays, cancellation, packaging and broader host/options matrices remain unverified. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) stays open because general member bodies and nesting acceptance remain incomplete.

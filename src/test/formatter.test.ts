@@ -150,6 +150,36 @@ test('Class modifier host fixture preserves exact LF and CRLF output for both ou
 	}
 });
 
+test('Structure modifier host fixture preserves exact LF and CRLF output for both outer access levels', () => {
+	const input = readFileSync(`${__dirname}/../../src/test/fixtures/host-structure-modifiers.vb`, 'utf8').replace(/\r\n/g, '\n');
+	for (const modifier of ['pUbLiC', 'fRiEnD']) {
+		for (const eol of ['\n', '\r\n']) {
+			for (const options of indentationOptions) {
+				const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+				const expected = [
+					`${modifier}\tsTrUcTuRe [HostStructureModifiers] ' header`,
+					`${indent}' structure café 😀`,
+					`${indent}Public Sub First()`,
+					`${indent.repeat(2)}REM body <a/> $"{name}"`,
+					`${indent}End Sub`,
+					`${indent}Private\tSub Other ( )`,
+					`${indent.repeat(2)}‘ second body`,
+					`${indent}End Sub`,
+					`${indent}Friend Sub Third()`,
+					`${indent}End Sub`,
+					`${indent}Sub Last()`,
+					`${indent}End Sub`,
+					`${indent}' after`,
+					'End Structure',
+					''
+				].join(eol);
+				assert.equal(formatDocument(input.replace('pUbLiC', modifier).replace(/\n/g, eol), options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	}
+});
+
 test('unsupported host fixture stays unchanged with tabs and spaces', () => {
 	const input = readFileSync(`${__dirname}/../../src/test/fixtures/host-smoke.vb`, 'utf8').replace(/\r\n/g, '\n');
 	for (const eol of ['\n', '\r\n']) {
