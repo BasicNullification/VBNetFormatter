@@ -1625,6 +1625,188 @@ for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return', 'Call Main
 	});
 }
 
+for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+	test(`Module Function siblings preserve ${JSON.stringify(eol)} and are idempotent`, () => {
+		for (const outer of ['Module', 'Public Module', 'Friend Module']) {
+			for (const options of indentationOptions) {
+				const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+				for (const finalEol of ['', eol]) {
+					const input =
+						[
+							`  ${outer} M`,
+							"' module",
+							'Private Sub Before()',
+							'End Sub',
+							'Function First() As Integer',
+							"' body 😀",
+							' End Function',
+							'REM between',
+							'\tFunction Other ( ) As [Result]',
+							'End Function',
+							'Friend Sub After()',
+							'End Sub',
+							"' after",
+							' End Module'
+						].join(eol) + finalEol;
+					const expected =
+						[
+							`${outer} M`,
+							`${indent}' module`,
+							`${indent}Private Sub Before()`,
+							`${indent}End Sub`,
+							`${indent}Function First() As Integer`,
+							`${indent.repeat(2)}' body 😀`,
+							`${indent}End Function`,
+							`${indent}REM between`,
+							`${indent}Function Other ( ) As [Result]`,
+							`${indent}End Function`,
+							`${indent}Friend Sub After()`,
+							`${indent}End Sub`,
+							`${indent}' after`,
+							'End Module'
+						].join(eol) + finalEol;
+					assert.equal(formatDocument(input, options), expected);
+					assert.equal(formatDocument(expected, options), expected);
+				}
+			}
+		}
+	});
+}
+
+test('Module Functions preserve lexical names, simple return types, BOM, mixed EOLs and opaque comments', () => {
+	for (const name of ['Read', 'café', '\u{10400}２', '[Function]', '[_name]', '[日本語]']) {
+		for (const type of ['Integer', 'Object', 'Result', 'café', '[Class]', '[日本語]', '\u{10400}２']) {
+			const source = `\uFEFF  ' outside\r\n  Module M\n \t\rfUnCtIoN\t${name}\t( \t)\taS\t${type}\u2019header\u2028\u2018<a/> $"{name}" _\u2029 \t\n eNd\tFuNcTiOn REM end\r' module\n End Module\t\n  REM outside`;
+			const expected = `\uFEFF  ' outside\r\nModule M\n \t\r    fUnCtIoN\t${name}\t( \t)\taS\t${type}\u2019header\u2028        \u2018<a/> $"{name}" _\u2029 \t\n    eNd\tFuNcTiOn REM end\r    ' module\nEnd Module\t\n  REM outside`;
+			assert.equal(formatDocument(source), expected);
+			assert.equal(formatDocument(expected), expected);
+			const opaque = (text: string) =>
+				tokenize(text)
+					.filter((token) => token.kind !== 'whitespace')
+					.map(({ kind, text }) => ({ kind, text }));
+			assert.deepEqual(opaque(source), opaque(expected));
+		}
+	}
+});
+
+test('Module Functions reject unsupported signatures and modifiers after a valid sibling', () => {
+	for (const header of [
+		'Function',
+		'Function F',
+		'Function F()',
+		'Function F As Integer',
+		'Function F() As',
+		'Function F() As _',
+		'Function _() As Integer',
+		'Function[F]() As Integer',
+		'Function [unfinished() As Integer',
+		'Function [bad name]() As Integer',
+		'Function F$() As Integer',
+		'Function F() As Integer$',
+		'Function F() As [unfinished',
+		'Function F() As [bad name]',
+		'Function F() As System.Int32',
+		'Function F() As Integer()',
+		'Function F() As List(Of Integer)',
+		'Function F() As Integer?',
+		'Function F() As New Result',
+		'Function F() As 1',
+		'Function F() As "Integer"',
+		'Function F() As <a/>',
+		'Function F(x As Integer) As Integer',
+		'Function F(Of T)() As T',
+		'Function F()As Integer',
+		'Function F() As[Result]',
+		'Function F() [As] Integer',
+		'Function F() As Integer extra',
+		'Function F() As Integer Handles x.Click',
+		'Function F() As Integer Implements I.F',
+		'Function F() As Integer : End Function',
+		'Function F( _\n) As Integer',
+		'Function F() _\nAs Integer',
+		'Function F() As _\nInteger',
+		'Function\u2003F() As Integer',
+		'Function F(\u00A0) As Integer',
+		'Function F()\u3000As Integer',
+		'Function F() As\u2003Integer',
+		'Public Function F() As Integer',
+		'Friend Function F() As Integer',
+		'Private Function F() As Integer',
+		'Protected Function F() As Integer',
+		'Shared Function F() As Integer',
+		'Async Function F() As Integer',
+		'Iterator Function F() As Integer',
+		'<Attr> Function F() As Integer'
+	]) {
+		const source = `  Module M\nSub Before()\n' tentative edit\nEnd Sub\n${header}\n' body\nEnd Function\nEnd Module`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+});
+
+test('Module Function boundaries reject incomplete, nested, mismatched and wrong-context declarations', () => {
+	for (const contents of [
+		"Function F() As Integer\n' incomplete",
+		'Function F() As Integer\nEnd Module',
+		'Function F() As Integer\nEnd Sub',
+		'Function F() As Integer\nEnd Class',
+		'Function F() As Integer\nEnd Structure',
+		'Function F() As Integer\nEnd [Function]',
+		'Function F() As Integer\nEndFunction',
+		'Function F() As Integer\nEnd Function extra',
+		'Function F() As Integer\nEnd Function()',
+		'Function F() As Integer\nEnd Function :',
+		'Function F() As Integer\nSub Nested()\nEnd Sub\nEnd Function',
+		'Sub S()\nFunction F() As Integer\nEnd Function\nEnd Sub',
+		'Function F() As Integer\nFunction G() As Integer\nEnd Function\nEnd Function',
+		'Function F() As Integer\nEnd Function\nEnd Function',
+		'End Function',
+		'Function F() As Integer\nEnd Function\nFunction Incomplete() As Integer'
+	]) {
+		const source = `  Module M\n' tentative edit\n${contents}\nEnd Module`;
+		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+	}
+	for (const source of [
+		'  Function F() As Integer\nEnd Function',
+		'  Module M\nEnd Module\nFunction F() As Integer\nEnd Function',
+		'  Module M\nFunction F() As Integer\nEnd Function',
+		'  Module M\nFunction F() As Integer\nEnd Function\nEnd Class',
+		'  Class C\nFunction F() As Integer\nEnd Function\nEnd Class',
+		'  Structure S\nFunction F() As Integer\nEnd Function\nEnd Structure',
+		'  Module M\nFunction F() As Integer\nEnd Function\nEnd Module\nunknown'
+	])
+		assert.equal(formatDocument(source), source);
+});
+
+for (const body of [...unsupportedModuleBodies, 'Return 1', 'Exit Function', 'F = 1', 'Call Main()', 'Structure S\nEnd Structure']) {
+	test(`Module Functions preserve unsupported body and module-level code: ${JSON.stringify(body)}`, () => {
+		for (const contents of [`Function F() As Integer\n' body\n${body}\nEnd Function`, `Function F() As Integer\nEnd Function\n${body}\nFunction G() As Result\nEnd Function`]) {
+			const source = `  Module M\n' tentative edit\n${contents}\nEnd Module`;
+			for (const options of indentationOptions) {
+				assert.equal(formatDocument(source, options), source);
+				assert.equal(formatDocument(formatDocument(source, options), options), source);
+			}
+		}
+	});
+}
+
+test('Module Functions retain indentation option and control-character safety guards', () => {
+	const source = "  Module M\nFunction F() As Integer\n' body\nEnd Function\n End Module";
+	for (const tabSize of [0, -1, 1.5, NaN, Infinity, 33]) {
+		for (const insertSpaces of [true, false]) assert.equal(formatDocument(source, { tabSize, insertSpaces }), source);
+	}
+	for (const tabSize of [1, 32]) {
+		assert.equal(
+			formatDocument(source, { tabSize, insertSpaces: true }),
+			`Module M\n${' '.repeat(tabSize)}Function F() As Integer\n${' '.repeat(tabSize * 2)}' body\n${' '.repeat(tabSize)}End Function\nEnd Module`
+		);
+	}
+	for (const separator of ['\u0000', '\v', '\f', '\u0085', '\uFEFF', '\u2003']) {
+		for (const input of [source.replace('Function F', `${separator}Function F`), source.replace("' body", `${separator}' body`), source.replace('End Function', `End${separator}Function`)]) {
+			assert.equal(formatDocument(input), input);
+		}
+	}
+});
+
 // These fixtures assert preservation, not recognition of unsupported syntax.
 const preservationCases = [
 	{

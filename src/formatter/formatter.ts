@@ -10,7 +10,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	const bom = source.startsWith('\uFEFF') ? '\uFEFF' : '';
 	const parts = source.slice(bom.length).split(/(\r\n|[\r\n\u2028\u2029])/);
 	const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
-	let state: 'before' | 'module' | 'sub' | 'class' | 'structure' | 'after' = 'before';
+	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
 
 	for (let index = 0; index < parts.length; index += 2) {
@@ -21,7 +21,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		const content = tokens.filter((token) => token.kind !== 'whitespace');
 		if (content.length === 0) continue; // Keep blank-line whitespace exactly.
 		if (content[0]!.kind === 'comment') {
-			if (state === 'module' || state === 'sub' || state === 'class' || state === 'structure') parts[index] = indent.repeat(state === 'sub' ? 2 : 1) + line.replace(/^[ \t]*/, '');
+			if (state === 'module' || state === 'sub' || state === 'function' || state === 'class' || state === 'structure')
+				parts[index] = indent.repeat(state === 'sub' || state === 'function' ? 2 : 1) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 
@@ -43,7 +44,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			)
 				return source;
 		}
-		if ((content.length !== 2 && content.length !== 4) || content[0]!.kind !== 'word') return source;
+		if ((content.length !== 2 && content.length !== 4 && content.length !== 6) || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
 		if (second.offset === content[0]!.offset + content[0]!.text.length) return source;
@@ -68,6 +69,27 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		) {
 			subParent = state;
 			state = 'sub';
+			level = 1;
+		} else if (
+			state === 'module' &&
+			first === 'function' &&
+			content.length === 6 &&
+			isName &&
+			content[2]!.kind === 'other' &&
+			content[2]!.text === '(' &&
+			content[3]!.kind === 'other' &&
+			content[3]!.text === ')' &&
+			content[4]!.kind === 'word' &&
+			content[4]!.text.toLowerCase() === 'as' &&
+			content[4]!.offset > content[3]!.offset + content[3]!.text.length &&
+			(content[5]!.kind === 'word' || content[5]!.kind === 'bracketedIdentifier') &&
+			content[5]!.text !== '_' &&
+			content[5]!.offset > content[4]!.offset + content[4]!.text.length
+		) {
+			state = 'function';
+			level = 1;
+		} else if (state === 'function' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'function') {
+			state = 'module';
 			level = 1;
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
 			state = subParent;

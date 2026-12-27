@@ -6,7 +6,7 @@ The standalone engine currently supports bounded standalone Module, Class and co
 
 ## Comment-only Module blocks
 
-A document may contain one `[Public | Friend] Module name` line, a body containing blank lines, comment-only lines and optional [supported Sub members](#comment-only-sub-members), and one `End Module` line. Blank lines and comments may also precede or follow the block. Both boundary lines may have trailing comments. Keywords are recognized case-insensitively and retain their original spelling.
+A document may contain one `[Public | Friend] Module name` line, a body containing blank lines, comment-only lines and optional [supported Sub members](#comment-only-sub-members) or [Function members](#comment-only-module-function-members), and one `End Module` line. Blank lines and comments may also precede or follow the block. Both boundary lines may have trailing comments. Keywords are recognized case-insensitively and retain their original spelling.
 
 For example, this input:
 
@@ -28,7 +28,7 @@ The declaration and terminator move to column zero. Body comments receive one in
 
 Names must be a single word or complete bracketed identifier recognized by the tokenizer, separated from `Module` by ASCII spaces/tabs. A lone underscore is excluded. Names retain their Unicode spelling without normalization. This is a lexical boundary check, not compiler validation of reserved words, declarations, name resolution or project context.
 
-The bounded declaration/terminator shape follows Microsoft's [Module syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/module-statement#syntax). One optional `Public` or `Friend` modifier is accepted before `Module`, separated by ASCII spaces/tabs, following the documented [Module access modifiers](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/module-statement#parts). Modifier casing and inline spacing remain exact; the declaration still moves to column zero. `Private`, `Protected`, repeated/combined modifiers, attributes and member statements other than the bounded Subs below remain excluded.
+The bounded declaration/terminator shape follows Microsoft's [Module syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/module-statement#syntax). One optional `Public` or `Friend` modifier is accepted before `Module`, separated by ASCII spaces/tabs, following the documented [Module access modifiers](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/module-statement#parts). Modifier casing and inline spacing remain exact; the declaration still moves to column zero. `Private`, `Protected`, repeated/combined modifiers, attributes and member statements other than the bounded Subs and Functions below remain excluded.
 
 ## Comment-only Sub members
 
@@ -50,6 +50,22 @@ End Module
 An optional single `Public`, `Friend` or `Private` modifier is accepted before `Sub`, separated by ASCII spaces/tabs. Original modifier casing, spacing and trailing comments remain exact; indentation is the same as an unmodified Sub. Modified and unmodified sibling procedures can coexist. Repeated/combined access modifiers and other procedure modifiers are excluded. In particular, `Protected`, `Protected Friend` and `Private Protected` are outside this Module-only subset. The outer Module accepts only its own `Public`/`Friend` subset described above.
 
 This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax) and [access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts), restricted by the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules). Parameter lists, omitted parentheses, type parameters, attributes, other modifiers, Handles/Implements clauses and executable statements remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
+
+## Comment-only Module Function members
+
+Inside the supported Module, unmodified sibling Functions may use `Function name() As TypeName`, blank/comment-only body lines, then `End Function`. Functions and supported Subs may be interleaved. Function boundaries receive one editor-configured indentation level and body comments two; comments between procedures return to the Module's one level. For example, four-space indentation produces:
+
+```vb
+Module Example
+    Function Read() As Integer
+        ' Keep this text exactly.
+    End Function
+End Module
+```
+
+Function and return-type names must each be one lexical word or complete bracketed identifier, excluding a lone underscore. This does not validate reserved words, type resolution or compiler semantics. Empty parentheses and an explicit `As` clause are required for this subset, following the [Function syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/function-statement#syntax) and [return-type parts](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/function-statement#parts). ASCII spaces/tabs are required after `Function`, before `As` and between `As` and the type name. Existing spaces/tabs before or inside parentheses remain exact. Keywords are case-insensitive and retain their spelling. Trailing comments on boundaries are opaque; blank lines, outside comments, Unicode, BOM and line endings follow the existing preservation rules.
+
+Function modifiers, parameters, omitted parentheses/return clauses, generic/qualified/array/nullable return types, attributes, Handles/Implements clauses, executable bodies and nesting remain unsupported. Functions must be complete and directly inside the Module; Class/Structure Functions are excluded. Any unsupported line preserves the entire document. Function indentation currently has automated coverage only; no Function host smoke check has been run.
 
 ## Comment-only Class blocks
 
