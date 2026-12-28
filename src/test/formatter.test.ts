@@ -1702,18 +1702,116 @@ for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
 	});
 }
 
+for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
+	test(`Module Function access modifiers preserve ${JSON.stringify(eol)} and mixed siblings`, () => {
+		for (const outer of ['Module', 'Public Module', 'Friend Module']) {
+			for (const options of indentationOptions) {
+				const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+				for (const finalEol of ['', eol]) {
+					const source =
+						[
+							`  ${outer} M`,
+							'Private Sub Before()',
+							'End Sub',
+							'pUbLiC\tFunction First() As Integer',
+							"' body 😀",
+							' End Function',
+							'REM between',
+							'\tFrIeNd  fUnCtIoN [Other] ( ) aS [Result]',
+							'End Function',
+							'Private Function Last() As Object',
+							'End Function',
+							'Function Bare() As String',
+							'End Function',
+							'Friend Sub After()',
+							'End Sub',
+							' End Module'
+						].join(eol) + finalEol;
+					const expected =
+						[
+							`${outer} M`,
+							`${indent}Private Sub Before()`,
+							`${indent}End Sub`,
+							`${indent}pUbLiC\tFunction First() As Integer`,
+							`${indent.repeat(2)}' body 😀`,
+							`${indent}End Function`,
+							`${indent}REM between`,
+							`${indent}FrIeNd  fUnCtIoN [Other] ( ) aS [Result]`,
+							`${indent}End Function`,
+							`${indent}Private Function Last() As Object`,
+							`${indent}End Function`,
+							`${indent}Function Bare() As String`,
+							`${indent}End Function`,
+							`${indent}Friend Sub After()`,
+							`${indent}End Sub`,
+							'End Module'
+						].join(eol) + finalEol;
+					assert.equal(formatDocument(source, options), expected);
+					assert.equal(formatDocument(expected, options), expected);
+				}
+			}
+		}
+	});
+}
+
+test('Module Function modifiers reject malformed prefixes and wrong declaration contexts', () => {
+	for (const modifier of ['Public', 'Friend', 'Private']) {
+		for (const header of [
+			`${modifier} ${modifier} Function F() As Integer`,
+			`${modifier} Protected Function F() As Integer`,
+			`${modifier} Shared Function F() As Integer`,
+			`${modifier} Async Function F() As Integer`,
+			`${modifier} Iterator Function F() As Integer`,
+			`${modifier} Partial Function F() As Integer`,
+			`${modifier} Overloads Function F() As Integer`,
+			`${modifier} Shadows Function F() As Integer`,
+			`${modifier}[Function] F() As Integer`,
+			`${modifier}Function F() As Integer`,
+			`${modifier}\u2003Function F() As Integer`,
+			`${modifier} _\nFunction F() As Integer`,
+			`${modifier} ' comment\nFunction F() As Integer`
+		]) {
+			const source = `  Module M\nPublic Function Before() As Integer\nEnd Function\n${header}\nEnd Function\nEnd Module`;
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+		}
+		for (const source of [
+			`  ${modifier} Function F() As Integer\nEnd Function`,
+			`  Class C\n' tentative edit\n${modifier} Function F() As Integer\nEnd Function\nEnd Class`,
+			`  Structure S\n' tentative edit\n${modifier} Function F() As Integer\nEnd Function\nEnd Structure`,
+			`  Module M\nSub S()\n${modifier} Function F() As Integer\nEnd Function\nEnd Sub\nEnd Module`,
+			`  Module M\nPrivate Function F() As Integer\n${modifier} Function G() As Integer\nEnd Function\nEnd Function\nEnd Module`,
+			`  Module M\n${modifier} Function F() As Integer\nEnd Sub\nEnd Module`,
+			`  Module M\n${modifier} Function F() As Integer\n' incomplete`,
+			`  Module M\n${modifier} Function F() As Integer\nEnd Function\n${modifier} End Module`,
+			`  Module M\n${modifier} Function F() As Integer\n${modifier} End Function\nEnd Module`,
+			`  Module M\nEnd Module\n${modifier} Function F() As Integer\nEnd Function`
+		]) {
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+		}
+		for (const body of [...unsupportedModuleBodies, 'Return 1', 'Exit Function', 'F = 1']) {
+			const source = `  Module M\nPublic Sub Before()\nEnd Sub\n${modifier} Function F() As Integer\n' tentative edit\n${body}\nEnd Function\nEnd Module`;
+			for (const options of indentationOptions) {
+				assert.equal(formatDocument(source, options), source);
+				assert.equal(formatDocument(formatDocument(source, options), options), source);
+			}
+		}
+	}
+});
+
 test('Module Functions preserve lexical names, simple return types, BOM, mixed EOLs and opaque comments', () => {
 	for (const name of ['Read', 'café', '\u{10400}２', '[Function]', '[_name]', '[日本語]']) {
 		for (const type of ['Integer', 'Object', 'Result', 'café', '[Class]', '[日本語]', '\u{10400}２']) {
-			const source = `\uFEFF  ' outside\r\n  Module M\n \t\rfUnCtIoN\t${name}\t( \t)\taS\t${type}\u2019header\u2028\u2018<a/> $"{name}" _\u2029 \t\n eNd\tFuNcTiOn REM end\r' module\n End Module\t\n  REM outside`;
-			const expected = `\uFEFF  ' outside\r\nModule M\n \t\r    fUnCtIoN\t${name}\t( \t)\taS\t${type}\u2019header\u2028        \u2018<a/> $"{name}" _\u2029 \t\n    eNd\tFuNcTiOn REM end\r    ' module\nEnd Module\t\n  REM outside`;
-			assert.equal(formatDocument(source), expected);
-			assert.equal(formatDocument(expected), expected);
-			const opaque = (text: string) =>
-				tokenize(text)
-					.filter((token) => token.kind !== 'whitespace')
-					.map(({ kind, text }) => ({ kind, text }));
-			assert.deepEqual(opaque(source), opaque(expected));
+			for (const modifier of ['', 'pUbLiC\t', 'FrIeNd  ', 'PrIvAtE\t ']) {
+				const source = `\uFEFF  ' outside\r\n  Module M\n \t\r${modifier}fUnCtIoN\t${name}\t( \t)\taS\t${type}\u2019header\u2028\u2018<a/> $"{name}" _\u2029 \t\n eNd\tFuNcTiOn REM end\r' module\n End Module\t\n  REM outside`;
+				const expected = `\uFEFF  ' outside\r\nModule M\n \t\r    ${modifier}fUnCtIoN\t${name}\t( \t)\taS\t${type}\u2019header\u2028        \u2018<a/> $"{name}" _\u2029 \t\n    eNd\tFuNcTiOn REM end\r    ' module\nEnd Module\t\n  REM outside`;
+				assert.equal(formatDocument(source), expected);
+				assert.equal(formatDocument(expected), expected);
+				const opaque = (text: string) =>
+					tokenize(text)
+						.filter((token) => token.kind !== 'whitespace')
+						.map(({ kind, text }) => ({ kind, text }));
+				assert.deepEqual(opaque(source), opaque(expected));
+			}
 		}
 	}
 });
@@ -1758,17 +1856,21 @@ test('Module Functions reject unsupported signatures and modifiers after a valid
 		'Function F(\u00A0) As Integer',
 		'Function F()\u3000As Integer',
 		'Function F() As\u2003Integer',
-		'Public Function F() As Integer',
-		'Friend Function F() As Integer',
-		'Private Function F() As Integer',
+		'Public Friend Function F() As Integer',
+		'Friend Private Function F() As Integer',
+		'Private Public Function F() As Integer',
 		'Protected Function F() As Integer',
+		'Protected Friend Function F() As Integer',
+		'Private Protected Function F() As Integer',
 		'Shared Function F() As Integer',
 		'Async Function F() As Integer',
 		'Iterator Function F() As Integer',
 		'<Attr> Function F() As Integer'
 	]) {
-		const source = `  Module M\nSub Before()\n' tentative edit\nEnd Sub\n${header}\n' body\nEnd Function\nEnd Module`;
-		for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+		for (const prefix of ['', 'Public ', 'Friend ', 'Private ']) {
+			const source = `  Module M\nSub Before()\n' tentative edit\nEnd Sub\n${prefix}${header}\n' body\nEnd Function\nEnd Module`;
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+		}
 	}
 });
 

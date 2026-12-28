@@ -39,7 +39,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			const keyword = content[0];
 			if (
 				keyword?.kind !== 'word' ||
-				!(state === 'before' ? ['module', 'class', 'structure'] : ['sub']).includes(keyword.text.toLowerCase()) ||
+				!(state === 'before' ? ['module', 'class', 'structure'] : state === 'module' ? ['sub', 'function'] : ['sub']).includes(keyword.text.toLowerCase()) ||
 				keyword.offset === modifier.offset + modifier.text.length
 			)
 				return source;

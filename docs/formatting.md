@@ -53,11 +53,11 @@ This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/d
 
 ## Comment-only Module Function members
 
-Inside the supported Module, unmodified sibling Functions may use `Function name() As TypeName`, blank/comment-only body lines, then `End Function`. Functions and supported Subs may be interleaved. Function boundaries receive one editor-configured indentation level and body comments two; comments between procedures return to the Module's one level. For example, four-space indentation produces:
+Inside the supported Module, sibling Functions may use `[Public | Friend | Private] Function name() As TypeName`, blank/comment-only body lines, then `End Function`. Functions and supported Subs may be interleaved. Function boundaries receive one editor-configured indentation level and body comments two; comments between procedures return to the Module's one level. For example, four-space indentation produces:
 
 ```vb
 Module Example
-    Function Read() As Integer
+    Public Function Read() As Integer
         ' Keep this text exactly.
     End Function
 End Module
@@ -65,7 +65,9 @@ End Module
 
 Function and return-type names must each be one lexical word or complete bracketed identifier, excluding a lone underscore. This does not validate reserved words, type resolution or compiler semantics. Empty parentheses and an explicit `As` clause are required for this subset, following the [Function syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/function-statement#syntax) and [return-type parts](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/function-statement#parts). ASCII spaces/tabs are required after `Function`, before `As` and between `As` and the type name. Existing spaces/tabs before or inside parentheses remain exact. Keywords are case-insensitive and retain their spelling. Trailing comments on boundaries are opaque; blank lines, outside comments, Unicode, BOM and line endings follow the existing preservation rules.
 
-Function modifiers, parameters, omitted parentheses/return clauses, generic/qualified/array/nullable return types, attributes, Handles/Implements clauses, executable bodies and nesting remain unsupported. Functions must be complete and directly inside the Module; Class/Structure Functions are excluded. Any unsupported line preserves the entire document. A [Module Function host check](host-validation.md#module-function-smoke-on-2026-12-27) verified exact saved LF/tabs-at-4 and CRLF/spaces-at-2 output, mixed Sub/Function transitions, repeated formatting and unsupported-input preservation. Broader host combinations remain unverified.
+One optional `Public`, `Friend` or `Private` modifier may precede `Function`, separated by ASCII spaces/tabs. Modifier casing and inline spacing remain exact; modified and unmodified siblings share the same indentation. This follows the [Function access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/function-statement#parts), restricted by the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules).
+
+`Protected`, combined/repeated access modifiers, other procedure modifiers, parameters, omitted parentheses/return clauses, generic/qualified/array/nullable return types, attributes, Handles/Implements clauses, executable bodies and nesting remain unsupported. Functions must be complete and directly inside the Module; Class/Structure Functions are excluded. Any unsupported line preserves the entire document. A [Module Function host check](host-validation.md#module-function-smoke-on-2026-12-27) verified exact saved LF/tabs-at-4 and CRLF/spaces-at-2 output on unmodified Functions, mixed Sub/Function transitions, repeated formatting and unsupported-input preservation. Modifier-bearing Functions and broader host combinations remain unverified.
 
 ## Comment-only Class blocks
 
