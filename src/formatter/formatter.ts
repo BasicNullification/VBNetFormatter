@@ -12,6 +12,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
 	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
+	let functionParent: 'module' | 'class' = 'module';
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -39,7 +40,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			const keyword = content[0];
 			if (
 				keyword?.kind !== 'word' ||
-				!(state === 'before' ? ['module', 'class', 'structure'] : state === 'module' ? ['sub', 'function'] : ['sub']).includes(keyword.text.toLowerCase()) ||
+				!(state === 'before' ? ['module', 'class', 'structure'] : state === 'structure' ? ['sub'] : ['sub', 'function']).includes(keyword.text.toLowerCase()) ||
 				keyword.offset === modifier.offset + modifier.text.length
 			)
 				return source;
@@ -71,7 +72,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			state = 'sub';
 			level = 1;
 		} else if (
-			state === 'module' &&
+			(state === 'module' || state === 'class') &&
 			first === 'function' &&
 			content.length === 6 &&
 			isName &&
@@ -86,10 +87,11 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			content[5]!.text !== '_' &&
 			content[5]!.offset > content[4]!.offset + content[4]!.text.length
 		) {
+			functionParent = state;
 			state = 'function';
 			level = 1;
 		} else if (state === 'function' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'function') {
-			state = 'module';
+			state = functionParent;
 			level = 1;
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
 			state = subParent;

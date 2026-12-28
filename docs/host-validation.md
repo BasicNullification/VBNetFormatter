@@ -223,3 +223,19 @@ The picker retained **VB.NET Language Support (default)** alongside our formatte
 Validation: `npm run check` and `npm test` passed **945 tests**, including build. The new regression reads the actual fixture and checks LF/CRLF and all three existing indentation option samples for exact output/idempotence. Independent Node assertions verified both saved host outputs, including after repeated formatting. `git diff --check` and relative documentation links passed.
 
 This establishes the two sampled Module Function combinations, mixed Sub/Function transitions and unsupported-input preservation. Function modifiers, parameters, complex return types, executable bodies and Class/Structure Functions remain unsupported. Exact edit arrays, cancellation, packaging and broader host/options matrices remain unverified. [Issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) stays open because general member bodies and nesting acceptance remain incomplete.
+
+## Class Function smoke on 2026-12-27
+
+A fresh F5 Development Host verified mixed parameterless, comment-only Sub/Function siblings with simple explicit return types. Disposable files in ignored `dist/` contained uneven indentation, Unicode and opaque XML/interpolation-looking comments, mixed keyword casing and a bracketed return-type name. Every invocation explicitly selected **Format Document With... → VB.NET Formatter**.
+
+| Sample | Observed editor options | Result |
+| --- | --- | --- |
+| `dist/slice82-class.vb` | Visual Basic, UTF-8, LF, tabs at width 4 | Public Class with Public/Friend/Private/Protected and unmodified Functions, mixed with Subs. Saved text matched an independently written exact expectation; a second invocation left the editor clean. Class boundaries used column zero, member boundaries/Class comments one tab and Function comments two. |
+| `dist/slice82-module.vb` | Visual Basic, UTF-8, CRLF, spaces at width 2 | Friend Module with Public/Friend/Private and unmodified Functions, mixed with Subs. Saved text matched the independent expectation with two/four spaces and retained CRLFs. A second invocation left the editor clean. This also supplies the previously pending Module Function modifier sample. |
+| Tracked `src/test/fixtures/host-smoke.vb` | Existing Visual Basic editor | Explicit invocation left the editor clean, with no tracked-file diff. |
+
+Both saved disposable outputs remained exact after repeat invocations. VB.NET Language Support stayed marked as the default in the provider picker. No defaults or extension enablement changed; only the disposable Module editor used a per-editor spaces/width choice. The restored host workspace was Bill Buddy; no unrelated project files were edited. These comment-only Functions are formatting inputs, not compiler-clean or warning-free assertions.
+
+Parent **Shift+F5** closed the development-host window. Subsequent parent snapshots still exposed the debug toolbar, and an attempted command-palette opening was not observed. Full debugger cleanup/parent responsiveness could not be confirmed; no launch-setting or shutdown fix is claimed. Activation timing and the Debug Console were not inspected for this sample.
+
+Validation: `npm run check` and `npm test` passed **952 tests**, including build. Existing Function cases were extended to Class contexts, with one focused regression for Class parent transitions and Protected members. Independent assertions checked saved host text; MCP Diagnostics reported zero problems in the main workspace. Broader host/EOL/options combinations, exact edit arrays, cancellation and packaging remain unverified. General member bodies and nesting remain incomplete, so [issue #7](https://github.com/BasicNullification/VBNetFormatter/issues/7) stays open.

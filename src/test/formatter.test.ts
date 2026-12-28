@@ -1703,8 +1703,8 @@ for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
 }
 
 for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
-	test(`Module Function access modifiers preserve ${JSON.stringify(eol)} and mixed siblings`, () => {
-		for (const outer of ['Module', 'Public Module', 'Friend Module']) {
+	test(`Module and Class Function access modifiers preserve ${JSON.stringify(eol)} and mixed siblings`, () => {
+		for (const outer of ['Module', 'Public Module', 'Friend Module', 'Class', 'Public Class', 'Friend Class']) {
 			for (const options of indentationOptions) {
 				const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
 				for (const finalEol of ['', eol]) {
@@ -1725,7 +1725,7 @@ for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
 							'End Function',
 							'Friend Sub After()',
 							'End Sub',
-							' End Module'
+							` End ${outer.endsWith('Class') ? 'Class' : 'Module'}`
 						].join(eol) + finalEol;
 					const expected =
 						[
@@ -1744,7 +1744,7 @@ for (const eol of ['\r\n', '\n', '\r', '\u2028', '\u2029']) {
 							`${indent}End Function`,
 							`${indent}Friend Sub After()`,
 							`${indent}End Sub`,
-							'End Module'
+							`End ${outer.endsWith('Class') ? 'Class' : 'Module'}`
 						].join(eol) + finalEol;
 					assert.equal(formatDocument(source, options), expected);
 					assert.equal(formatDocument(expected, options), expected);
@@ -1776,7 +1776,7 @@ test('Module Function modifiers reject malformed prefixes and wrong declaration 
 		}
 		for (const source of [
 			`  ${modifier} Function F() As Integer\nEnd Function`,
-			`  Class C\n' tentative edit\n${modifier} Function F() As Integer\nEnd Function\nEnd Class`,
+			`  Class C\n' tentative edit\n${modifier} Function F() As Integer\nEnd Function\nEnd Module`,
 			`  Structure S\n' tentative edit\n${modifier} Function F() As Integer\nEnd Function\nEnd Structure`,
 			`  Module M\nSub S()\n${modifier} Function F() As Integer\nEnd Function\nEnd Sub\nEnd Module`,
 			`  Module M\nPrivate Function F() As Integer\n${modifier} Function G() As Integer\nEnd Function\nEnd Function\nEnd Module`,
@@ -1870,6 +1870,10 @@ test('Module Functions reject unsupported signatures and modifiers after a valid
 		for (const prefix of ['', 'Public ', 'Friend ', 'Private ']) {
 			const source = `  Module M\nSub Before()\n' tentative edit\nEnd Sub\n${prefix}${header}\n' body\nEnd Function\nEnd Module`;
 			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
+			if (prefix !== '' || header !== 'Protected Function F() As Integer') {
+				const classSource = source.replace(/^  Module M/, '  Class C').replace(/End Module$/, 'End Class');
+				assert.equal(formatDocument(classSource), classSource);
+			}
 		}
 	}
 });
@@ -1901,7 +1905,7 @@ test('Module Function boundaries reject incomplete, nested, mismatched and wrong
 		'  Module M\nEnd Module\nFunction F() As Integer\nEnd Function',
 		'  Module M\nFunction F() As Integer\nEnd Function',
 		'  Module M\nFunction F() As Integer\nEnd Function\nEnd Class',
-		'  Class C\nFunction F() As Integer\nEnd Function\nEnd Class',
+		'  Class C\nFunction F() As Integer\nEnd Function\nEnd Structure',
 		'  Structure S\nFunction F() As Integer\nEnd Function\nEnd Structure',
 		'  Module M\nFunction F() As Integer\nEnd Function\nEnd Module\nunknown'
 	])
@@ -1912,6 +1916,8 @@ for (const body of [...unsupportedModuleBodies, 'Return 1', 'Exit Function', 'F 
 	test(`Module Functions preserve unsupported body and module-level code: ${JSON.stringify(body)}`, () => {
 		for (const contents of [`Function F() As Integer\n' body\n${body}\nEnd Function`, `Function F() As Integer\nEnd Function\n${body}\nFunction G() As Result\nEnd Function`]) {
 			const source = `  Module M\n' tentative edit\n${contents}\nEnd Module`;
+			const classSource = source.replace(/^  Module M/, '  Class C').replace(/End Module$/, 'End Class');
+			assert.equal(formatDocument(classSource), classSource);
 			for (const options of indentationOptions) {
 				assert.equal(formatDocument(source, options), source);
 				assert.equal(formatDocument(formatDocument(source, options), options), source);
@@ -1919,6 +1925,29 @@ for (const body of [...unsupportedModuleBodies, 'Return 1', 'Exit Function', 'F 
 		}
 	});
 }
+
+test('Class Functions retain their parent across mixed members and preserve opaque text', () => {
+	const source =
+		'\uFEFF  Friend Class [日本語]\r\nProtected\tfUnCtIoN [Read] ( ) aS [Result] REM header\u2028\u2018 body <a/> $"{name}"\u2029 \t\n End\tFunction\r\n\tREM class\nPrivate Sub After()\nEnd Sub\nFunction café() As Integer\nEnd Function\n End Class\n  REM outside';
+	const expected =
+		'\uFEFFFriend Class [日本語]\r\n    Protected\tfUnCtIoN [Read] ( ) aS [Result] REM header\u2028        \u2018 body <a/> $"{name}"\u2029 \t\n    End\tFunction\r\n    REM class\n    Private Sub After()\n    End Sub\n    Function café() As Integer\n    End Function\nEnd Class\n  REM outside';
+	assert.equal(formatDocument(source), expected);
+	assert.equal(formatDocument(expected), expected);
+	for (const body of [
+		'End Module',
+		'End Structure',
+		'Protected Friend Function F() As Integer\nEnd Function',
+		'Private Protected Function F() As Integer\nEnd Function',
+		'Protected Sub New()\nEnd Sub'
+	]) {
+		const input = `  Class C\nProtected Function First() As Integer\n' tentative edit\n${body}\nEnd Function\nEnd Class`;
+		assert.equal(formatDocument(input), input);
+	}
+	for (const member of ['Protected Function F() As Integer\nEnd Function', 'Public Function F() As Integer\nEnd Function']) {
+		const input = `  Structure S\n${member}\nEnd Structure`;
+		assert.equal(formatDocument(input), input);
+	}
+});
 
 test('Module Functions retain indentation option and control-character safety guards', () => {
 	const source = "  Module M\nFunction F() As Integer\n' body\nEnd Function\n End Module";
