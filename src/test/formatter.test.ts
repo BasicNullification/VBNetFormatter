@@ -2002,6 +2002,105 @@ test('Return and procedure Exit statements keep body indentation and parent tran
 	}
 });
 
+test('Literal-Boolean multiline If blocks preserve text and restore procedure indentation', () => {
+	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
+	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			const source = joinLines([
+				`\uFEFF  Friend ${parent} [Sample]`,
+				'Private Sub S()',
+				"' before",
+				' iF\tTrUe\tThEn REM header  ',
+				"' café 😀",
+				' \t',
+				" Return ' early",
+				'Exit Sub',
+				" End\tIf'tail",
+				"' after",
+				'If False Then',
+				'End If',
+				'End Sub',
+				'Function F() As Object',
+				'If False Then',
+				'Return -1.25e-2F REM raw',
+				'Exit Function',
+				' End If',
+				'Return "café ""😀"""',
+				'End Function',
+				` End ${parent}`,
+				"  ' outside"
+			]);
+			const expected = joinLines([
+				`\uFEFFFriend ${parent} [Sample]`,
+				`${indent}Private Sub S()`,
+				`${indent.repeat(2)}' before`,
+				`${indent.repeat(2)}iF\tTrUe\tThEn REM header  `,
+				`${indent.repeat(3)}' café 😀`,
+				' \t',
+				`${indent.repeat(3)}Return ' early`,
+				`${indent.repeat(3)}Exit Sub`,
+				`${indent.repeat(2)}End\tIf'tail`,
+				`${indent.repeat(2)}' after`,
+				`${indent.repeat(2)}If False Then`,
+				`${indent.repeat(2)}End If`,
+				`${indent}End Sub`,
+				`${indent}Function F() As Object`,
+				`${indent.repeat(2)}If False Then`,
+				`${indent.repeat(3)}Return -1.25e-2F REM raw`,
+				`${indent.repeat(3)}Exit Function`,
+				`${indent.repeat(2)}End If`,
+				`${indent.repeat(2)}Return "café ""😀"""`,
+				`${indent}End Function`,
+				`End ${parent}`,
+				"  ' outside"
+			]);
+			assert.equal(formatDocument(source, options), expected);
+			assert.equal(formatDocument(expected, options), expected);
+		}
+	}
+});
+
+test('Unsupported or incomplete If blocks roll back the entire document', () => {
+	for (const contents of [
+		'End If',
+		'If True',
+		'If flag Then\nEnd If',
+		'If [True] Then\nEnd If',
+		'If (True) Then\nEnd If',
+		'If True Then Return',
+		'If True Then : Return',
+		'If\u2003True Then\nEnd If',
+		'If True\u2003Then\nEnd If',
+		'If True Then',
+		'If True Then\nElse\nEnd If',
+		'If True Then\nElseIf False Then\nEnd If',
+		'If True Then\nIf False Then\nEnd If\nEnd If',
+		'If True Then\nEnd If extra',
+		'If True Then\nEnd [If]',
+		'If True Then\nEnd If\nEnd If',
+		'If True Then\nEnd Sub',
+		'If True Then\nEnd Function',
+		'If True Then\nDim x = 1\nEnd If',
+		'If True Then\n<a/>\nEnd If',
+		'If True Then\n"End If"\nEnd If',
+		'If True Then\nExit Property\nEnd If'
+	]) {
+		for (const procedure of ['Sub S()', 'Function F() As Object']) {
+			const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
+			const source = `  Module M\n${procedure}\nIf True Then\n' accepted block\nEnd If\n${contents}\nEnd ${end}\nEnd Module`;
+			assert.equal(formatDocument(source), source, `${procedure}: ${contents}`);
+		}
+	}
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const contents of ['If True Then\nEnd If\nSub S()\nEnd Sub', 'Sub S()\nEnd Sub\nIf False Then\nEnd If']) {
+			const source = `  ${parent} M\n${contents}\nEnd ${parent}`;
+			assert.equal(formatDocument(source), source);
+		}
+	}
+});
+
 test('Unsupported Sub statements roll back earlier Return and Exit Sub indentation', () => {
 	for (const parent of ['Module', 'Class', 'Structure']) {
 		for (const statement of [

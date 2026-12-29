@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Tokenizer reference](tokenizer.md)
 
-The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure and Return subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts.
+The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit and If subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; supported If bodies add one further level.
 
 ## Comment-only Module blocks
 
@@ -49,7 +49,7 @@ End Module
 
 An optional single `Public`, `Friend` or `Private` modifier is accepted before `Sub`, separated by ASCII spaces/tabs. Original modifier casing, spacing and trailing comments remain exact; indentation is the same as an unmodified Sub. Modified and unmodified sibling procedures can coexist. Repeated/combined access modifiers and other procedure modifiers are excluded. In particular, `Protected`, `Protected Friend` and `Private Protected` are outside this Module-only subset. The outer Module accepts only its own `Public`/`Friend` subset described above.
 
-This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax) and [access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts), restricted by the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules). Parameter lists, omitted parentheses, type parameters, attributes, other modifiers, Handles/Implements clauses and executable statements other than the bare Returns and Exit Sub statements described below remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
+This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax) and [access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts), restricted by the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules). Parameter lists, omitted parentheses, type parameters, attributes, other modifiers, Handles/Implements clauses and executable statements other than the bare Returns, Exit Sub statements and literal-Boolean If blocks described below remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
 
 ## Comment-only Module Function members
 
@@ -153,7 +153,26 @@ Module Example
 End Module
 ```
 
-This is a bounded subset of Microsoft's [Return syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#syntax) and [Function return rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#remarks). ASCII spaces/tabs must separate `Return` and the literal or sign. A numeric sign may touch its literal or be separated by ASCII spaces/tabs; that spacing is preserved. Only leading indentation changes: keyword casing, literal spelling, inline/trailing whitespace, opaque trailing comments, Unicode, BOM, blank lines and each physical EOL remain exact. Repeated signs, signed nonnumeric values, parentheses, names/calls, other operators, concatenation, XML, interpolation, continuations, bare Return in a Function, value-bearing Return in a Sub, Return outside a procedure, and other statements remain unsupported. Any unsupported line preserves the entire document, including earlier supported Returns. A [literal Return host sample](host-validation.md#literal-return-smoke-on-2026-12-28) verifies exact saved Module/CRLF/two-space output and repeated formatting.
+This is a bounded subset of Microsoft's [Return syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#syntax) and [Function return rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#remarks). ASCII spaces/tabs must separate `Return` and the literal or sign. A numeric sign may touch its literal or be separated by ASCII spaces/tabs; that spacing is preserved. Only leading indentation changes: keyword casing, literal spelling, inline/trailing whitespace, opaque trailing comments, Unicode, BOM, blank lines and each physical EOL remain exact. Repeated signs, signed nonnumeric values, parentheses, names/calls, other operators, concatenation, XML, interpolation, continuations, bare Return in a Function, value-bearing Return in a Sub, Return outside a procedure, and statements outside the supported procedure and If subsets remain unsupported. Any unsupported line preserves the entire document, including earlier supported Returns. A [literal Return host sample](host-validation.md#literal-return-smoke-on-2026-12-28) verifies exact saved Module/CRLF/two-space output and repeated formatting.
+
+## Literal-Boolean multiline If blocks
+
+Supported parameterless Subs and Functions may contain complete, nonnested `If True Then` or `If False Then` blocks, closed by `End If`. The keywords and Boolean word are case-insensitive, with ASCII spaces/tabs required between them. Header and terminator lines may have opaque trailing comments. Explicit `Then` is required for this subset, even though VB permits its omission in multiline syntax. This follows the bounded form of Microsoft's [multiline If syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#multiline-syntax); [single-line If](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#single-line-syntax) remains unsupported.
+
+The If and End If lines receive two editor-configured indentation levels. Their body comments and already supported procedure statements receive three. Subs may use bare Return or Exit Sub; Functions may use supported literal Returns or Exit Function. Blank-line whitespace, comments, literal text, casing, inline/trailing spacing, Unicode, BOM and each physical line ending remain exact. An empty If body and successive nonnested blocks are allowed. After End If, formatting returns to the containing procedure's two-level body indentation. Neither Boolean value causes the formatter to select or discard code.
+
+```vb
+Module Example
+    Function Read() As Integer
+        If True Then
+            Return 42
+        End If
+        Return 0
+    End Function
+End Module
+```
+
+Else, ElseIf, general or parenthesized conditions, omitted Then, single-line statements, labels, nested If blocks and other control-flow forms remain unsupported. If blocks outside a supported procedure, unmatched/malformed terminators and a procedure ending before its If closes preserve the entire document. Unsupported statements, XML, interpolation and directives inside an If also preserve the entire document, including any earlier tentative indentation.
 
 ## Options and preservation
 
