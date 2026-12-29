@@ -2,6 +2,14 @@
 
 [Documentation](README.md) · [Development checklist](development.md#validation-and-host-smoke-tests)
 
+## Automated Extension Host validation on 2026-12-28
+
+The [automated runner](testing.md#extension-host-runner) passed on Windows with downloaded stable VS Code 1.151.1. `npm run test:all` passed strict checking, all 955 existing unit tests and 14 host scenarios in 11.1 seconds with the VS Code download cached. The host scenarios cover Module/Class/Structure, LF/CRLF and spaces2/tabs4, plus unsupported mixed syntax and plaintext exclusion. Exact applied text, saved bytes, valid command-level edit ranges and no-edit/clean repeat behavior passed. The runner received host exit code 0 and removed its temporary data; no computer-use interaction was needed.
+
+A negative control changed only an ignored compiled expected string: the host failed at the exact applied-text assertion and the command returned exit code 1. The compiled file was restored before the complete passing run. This also exercised the executable override without a download/version lookup. The initial launch experiments identified inherited `ELECTRON_RUN_AS_NODE`, Windows paths with spaces in the older runner and VS Code's command-level edit minimization; the final runner handles those observed cases.
+
+This verifies the isolated provider API path, with explicit extension activation and other installed extensions disabled. It does not establish automatic activation timing, picker/default-formatter UI behavior, coexistence, cancellation, minimum-version compatibility, packaging, Visual Studio project loading or a fix for the debugger close-first hang. The added Windows/Linux GitHub Actions workflow has not run remotely because these changes are uncommitted and unpublished. Historical manual records below retain their original evidence and limitations.
+
 ## Reusable VS Code fixture
 
 Use [host-smoke.vb](../src/test/fixtures/host-smoke.vb) in an Extension Development Host. It intentionally contains uneven indentation, tabs, Unicode, strings, interpolation, directives, continuations, supported XML shapes, unsupported paired XML and an incomplete statement. It is formatting input, not a compilable VB program.

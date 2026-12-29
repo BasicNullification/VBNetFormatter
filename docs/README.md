@@ -17,6 +17,7 @@ The engine remains independent of VS Code, with no runtime npm dependencies. Cha
 | Document                                     | Contents                                                                                                         |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | [Development guide](development.md)          | Prerequisites, build commands, project structure, contribution principles and manual host validation.            |
+| [Automated testing](testing.md)              | Unit and isolated VS Code host commands, CI, version selection and validation limits.                            |
 | [Formatting rules](formatting.md)            | Supported source-changing rules, options, preservation boundaries and limitations.                               |
 | [Tokenizer reference](tokenizer.md)          | Supported lexical subsets, token boundaries, fallback behavior, limitations and VB.NET specification references. |
 | [Foundation acceptance scope](foundation.md) | Coverage review, remaining bounded XML requirements, deferred contexts and completion gates.                     |
@@ -31,7 +32,7 @@ Useful starting points:
 
 ## Validation boundaries
 
-Automated tests cover source reconstruction, token offsets, recovery boundaries, exact indentation output and preservation/idempotence. Preservation fixtures include unsupported syntax; passing those fixtures does not imply syntax recognition. The [VS Code host smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) verifies activation and basic coexistence with VB.NET Language Support, and the [Visual Studio 2026 sample](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) verifies solution/project loading and the npm-driven build. The [indentation host sample](host-validation.md#source-changing-indentation-smoke-on-2026-12-23) additionally verifies source-changing Module/Sub output for LF/tabs and CRLF/spaces, repeated formatting and unsupported-input preservation. Broader host integration and cancellation coverage are still planned.
+Automated tests cover source reconstruction, token offsets, recovery boundaries, exact indentation output and preservation/idempotence. Preservation fixtures include unsupported syntax; passing those fixtures does not imply syntax recognition. The [VS Code host smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) verifies activation and basic coexistence with VB.NET Language Support, and the [Visual Studio 2026 sample](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) verifies solution/project loading and the npm-driven build. The [indentation host sample](host-validation.md#source-changing-indentation-smoke-on-2026-12-23) additionally verifies source-changing Module/Sub output for LF/tabs and CRLF/spaces, repeated formatting and unsupported-input preservation. The [automated host suite](testing.md#extension-host-runner) now checks activation, provider dispatch, exact applied/saved output, repeat calls and unsupported-input preservation in isolation. Cancellation and broader compatibility remain unverified.
 
 ## Keeping documentation organized
 

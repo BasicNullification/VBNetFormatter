@@ -1,0 +1,114 @@
+import * as assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import * as path from 'node:path';
+import * as vscode from 'vscode';
+
+const options = [
+	{ name: 'spaces2', tabSize: 2, insertSpaces: true },
+	{ name: 'tabs4', tabSize: 4, insertSpaces: false }
+];
+
+async function editsFor(document: vscode.TextDocument, formattingOptions: vscode.FormattingOptions): Promise<vscode.TextEdit[]> {
+	return (await vscode.commands.executeCommand<vscode.TextEdit[]>('vscode.executeFormatDocumentProvider', document.uri, formattingOptions)) ?? [];
+}
+
+async function testHost(): Promise<void> {
+	const folder = vscode.workspace.workspaceFolders?.[0];
+	assert.ok(folder, 'The runner must provide its disposable workspace');
+	const extension = vscode.extensions.getExtension('basicnullification.vbnet-formatter');
+	assert.ok(extension, 'Development extension is installed in the test host');
+	await extension.activate();
+	assert.equal(extension.isActive, true);
+	console.log(`Host: VS Code ${vscode.version}; extension activated`);
+	let passed = 0;
+	for (const container of ['Module', 'Class', 'Structure']) {
+		for (const eol of ['\n', '\r\n']) {
+			for (const option of options) {
+				const label = `${container}/${eol === '\n' ? 'LF' : 'CRLF'}/${option.name}`;
+				const uri = vscode.Uri.joinPath(folder.uri, `${container}-${eol.length}-${option.name}.vb`);
+				const source = [
+					`  Public ${container} [Sample]`,
+					"' café 😀  ",
+					'Private Sub Before()',
+					' End Sub',
+					'Public Function Read() As String',
+					" ' body",
+					' ReTuRn "café ""😀""" REM raw tail  ',
+					' End Function',
+					'Friend Function Flag() As Boolean',
+					'Return True',
+					'End Function',
+					'Sub After()',
+					'End Sub',
+					` End ${container}`,
+					''
+				].join(eol);
+				// Expected text is independent of the engine and includes untouched trailing spaces.
+				const indent = option.insertSpaces ? '  ' : '\t';
+				const expected = [
+					`Public ${container} [Sample]`,
+					`${indent}' café 😀  `,
+					`${indent}Private Sub Before()`,
+					`${indent}End Sub`,
+					`${indent}Public Function Read() As String`,
+					`${indent}${indent}' body`,
+					`${indent}${indent}ReTuRn "café ""😀""" REM raw tail  `,
+					`${indent}End Function`,
+					`${indent}Friend Function Flag() As Boolean`,
+					`${indent}${indent}Return True`,
+					`${indent}End Function`,
+					`${indent}Sub After()`,
+					`${indent}End Sub`,
+					`End ${container}`,
+					''
+				].join(eol);
+				await vscode.workspace.fs.writeFile(uri, Buffer.from(source));
+				const document = await vscode.workspace.openTextDocument(uri);
+				assert.equal(document.languageId, 'vb', label);
+				assert.equal(document.getText(), source, `${label}: input text`);
+				const edits = await editsFor(document, option);
+				// VS Code may minimize the provider's whole-document replacement.
+				assert.ok(edits.length > 0, `${label}: formatting edits returned`);
+				for (const edit of edits) assert.equal(document.validateRange(edit.range).isEqual(edit.range), true, `${label}: valid edit range`);
+				const edit = new vscode.WorkspaceEdit();
+				edit.set(uri, edits);
+				assert.equal(await vscode.workspace.applyEdit(edit), true, label);
+				assert.equal(document.getText(), expected, `${label}: applied text`);
+				assert.equal(await document.save(), true, `${label}: save`);
+				assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'), expected, `${label}: saved bytes`);
+				assert.deepEqual(await editsFor(document, option), [], `${label}: repeat returns no edits`);
+				assert.equal(document.isDirty, false, `${label}: repeat stays clean`);
+				console.log(`PASS ${label}: edit ranges, exact apply, save and repeat`);
+				passed++;
+			}
+		}
+	}
+	const unsupported = await readFile(path.resolve(__dirname, '../../../src/test/fixtures/host-smoke.vb'), 'utf8');
+	const uri = vscode.Uri.joinPath(folder.uri, 'unsupported.vb');
+	await vscode.workspace.fs.writeFile(uri, Buffer.from(unsupported));
+	const document = await vscode.workspace.openTextDocument(uri);
+	assert.equal(document.languageId, 'vb');
+	assert.deepEqual(await editsFor(document, options[0]!), [], 'Unsupported fixture returns no edits');
+	assert.equal(document.getText(), unsupported);
+	assert.equal(document.isDirty, false);
+	assert.equal(Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'), unsupported);
+	console.log('PASS unsupported fixture: no edits and unchanged bytes');
+	const plain = await vscode.workspace.openTextDocument({ language: 'plaintext', content: '  Module M\nEnd Module\n' });
+	assert.deepEqual(await editsFor(plain, options[0]!), [], 'Provider does not register for plaintext');
+	console.log('PASS plaintext: no formatter edits');
+	console.log(`${passed + 2} automated host checks passed`);
+}
+
+export async function run(): Promise<void> {
+	let timeout: ReturnType<typeof setTimeout> | undefined;
+	try {
+		await Promise.race([
+			testHost(),
+			new Promise<never>((_, reject) => {
+				timeout = setTimeout(() => reject(new Error('Host tests exceeded 60 seconds')), 60_000);
+			})
+		]);
+	} finally {
+		clearTimeout(timeout);
+	}
+}
