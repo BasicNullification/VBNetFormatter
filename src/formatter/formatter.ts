@@ -14,6 +14,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	let subParent: 'module' | 'class' | 'structure' = 'module';
 	let functionParent: 'module' | 'class' | 'structure' = 'module';
 	let inIf = false;
+	let hasElse = false;
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -30,6 +31,12 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 
 		// A trailing comment is opaque; nothing else may follow the statement.
 		if (content.at(-1)?.kind === 'comment') content.pop();
+		if (content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'else') {
+			if (!inIf || hasElse) return source;
+			hasElse = true;
+			parts[index] = indent.repeat(2) + line.replace(/^[ \t]*/, '');
+			continue;
+		}
 		if (state === 'sub' && content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'return') {
 			parts[index] = indent.repeat(2 + (inIf ? 1 : 0)) + line.replace(/^[ \t]*/, '');
 			continue;
@@ -68,6 +75,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			content[2]!.offset > second.offset + second.text.length
 		) {
 			inIf = true;
+			hasElse = false;
 			level = 2;
 		} else if (inIf && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'if') {
 			inIf = false;

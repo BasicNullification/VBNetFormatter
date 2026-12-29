@@ -2017,14 +2017,24 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				' \t',
 				" Return ' early",
 				'Exit Sub',
+				' eLsE\tREM branch  ',
+				"' else café 😀",
+				' Return',
+				'Exit Sub',
 				" End\tIf'tail",
 				"' after",
 				'If False Then',
+				" Else'empty branches",
+				'End If',
+				'If True Then',
 				'End If',
 				'End Sub',
 				'Function F() As Object',
 				'If False Then',
 				'Return -1.25e-2F REM raw',
+				'Exit Function',
+				' Else',
+				'Return Nothing',
 				'Exit Function',
 				' End If',
 				'Return "café ""😀"""',
@@ -2041,14 +2051,24 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				' \t',
 				`${indent.repeat(3)}Return ' early`,
 				`${indent.repeat(3)}Exit Sub`,
+				`${indent.repeat(2)}eLsE\tREM branch  `,
+				`${indent.repeat(3)}' else café 😀`,
+				`${indent.repeat(3)}Return`,
+				`${indent.repeat(3)}Exit Sub`,
 				`${indent.repeat(2)}End\tIf'tail`,
 				`${indent.repeat(2)}' after`,
 				`${indent.repeat(2)}If False Then`,
+				`${indent.repeat(2)}Else'empty branches`,
+				`${indent.repeat(2)}End If`,
+				`${indent.repeat(2)}If True Then`,
 				`${indent.repeat(2)}End If`,
 				`${indent}End Sub`,
 				`${indent}Function F() As Object`,
 				`${indent.repeat(2)}If False Then`,
 				`${indent.repeat(3)}Return -1.25e-2F REM raw`,
+				`${indent.repeat(3)}Exit Function`,
+				`${indent.repeat(2)}Else`,
+				`${indent.repeat(3)}Return Nothing`,
 				`${indent.repeat(3)}Exit Function`,
 				`${indent.repeat(2)}End If`,
 				`${indent.repeat(2)}Return "café ""😀"""`,
@@ -2074,7 +2094,21 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If\u2003True Then\nEnd If',
 		'If True\u2003Then\nEnd If',
 		'If True Then',
-		'If True Then\nElse\nEnd If',
+		'Else',
+		'If True Then\nElse\nElse\nEnd If',
+		'If True Then\nElse\nEnd If\nElse',
+		'If True Then\nElse',
+		'If True Then\nElse Return\nEnd If',
+		'If True Then\nElse :\nEnd If',
+		'If True Then\nElse _\nEnd If',
+		'If True Then\n[Else]\nEnd If',
+		'If True Then\nElse\u2003REM tail\nEnd If',
+		'If True Then\nElse\nElseIf False Then\nEnd If',
+		'If True Then\nElse\nIf False Then\nEnd If\nEnd If',
+		'If True Then\nElse\nDim x = 1\nEnd If',
+		'If True Then\nElse\n<a/>\nEnd If',
+		'If True Then\nElse\nEnd Sub',
+		'If True Then\nElse\nEnd Function',
 		'If True Then\nElseIf False Then\nEnd If',
 		'If True Then\nIf False Then\nEnd If\nEnd If',
 		'If True Then\nEnd If extra',
@@ -2089,12 +2123,12 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 	]) {
 		for (const procedure of ['Sub S()', 'Function F() As Object']) {
 			const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
-			const source = `  Module M\n${procedure}\nIf True Then\n' accepted block\nEnd If\n${contents}\nEnd ${end}\nEnd Module`;
+			const source = `  Module M\n${procedure}\nIf True Then\n' accepted block\nElse\n' accepted alternative\nEnd If\n${contents}\nEnd ${end}\nEnd Module`;
 			assert.equal(formatDocument(source), source, `${procedure}: ${contents}`);
 		}
 	}
 	for (const parent of ['Module', 'Class', 'Structure']) {
-		for (const contents of ['If True Then\nEnd If\nSub S()\nEnd Sub', 'Sub S()\nEnd Sub\nIf False Then\nEnd If']) {
+		for (const contents of ['If True Then\nEnd If\nSub S()\nEnd Sub', 'Sub S()\nEnd Sub\nIf False Then\nEnd If', 'Else\nSub S()\nEnd Sub', 'Sub S()\nEnd Sub\nElse']) {
 			const source = `  ${parent} M\n${contents}\nEnd ${parent}`;
 			assert.equal(formatDocument(source), source);
 		}
