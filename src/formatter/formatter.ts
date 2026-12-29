@@ -29,6 +29,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 
 		// A trailing comment is opaque; nothing else may follow the statement.
 		if (content.at(-1)?.kind === 'comment') content.pop();
+		if (state === 'sub' && content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'return') {
+			parts[index] = indent.repeat(2) + line.replace(/^[ \t]*/, '');
+			continue;
+		}
 		if (
 			(state === 'before' || state === 'module' || state === 'class' || state === 'structure') &&
 			content[0]!.kind === 'word' &&

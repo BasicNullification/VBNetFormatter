@@ -30,6 +30,7 @@ async function testHost(): Promise<void> {
 					`  Public ${container} [Sample]`,
 					"' café 😀  ",
 					'Private Sub Before()',
+					" ReTuRn ' early exit café 😀  ",
 					' End Sub',
 					'Public Function Read() As String',
 					" ' body",
@@ -43,6 +44,7 @@ async function testHost(): Promise<void> {
 					'Return +\t.25 REM signed tail',
 					'End Function',
 					'Sub After()',
+					' Return REM final exit',
 					'End Sub',
 					` End ${container}`,
 					''
@@ -53,6 +55,7 @@ async function testHost(): Promise<void> {
 					`Public ${container} [Sample]`,
 					`${indent}' café 😀  `,
 					`${indent}Private Sub Before()`,
+					`${indent}${indent}ReTuRn ' early exit café 😀  `,
 					`${indent}End Sub`,
 					`${indent}Public Function Read() As String`,
 					`${indent}${indent}' body`,
@@ -66,6 +69,7 @@ async function testHost(): Promise<void> {
 					`${indent}${indent}Return +\t.25 REM signed tail`,
 					`${indent}End Function`,
 					`${indent}Sub After()`,
+					`${indent}${indent}Return REM final exit`,
 					`${indent}End Sub`,
 					`End ${container}`,
 					''
