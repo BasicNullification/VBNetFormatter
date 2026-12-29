@@ -2,7 +2,7 @@
 
 A lightweight VB.NET formatter for Visual Studio Code, written in TypeScript.
 
-**Early development — v0.1.0 pre-release.** Initial indentation supports standalone `Module`, `Class` and `Structure` blocks with comments and parameterless, comment-only `Sub` members. These blocks also support bounded comment-only `Function` members. Most VB.NET code is still left unchanged.
+**Early development — v0.1.0 pre-release.** Initial indentation supports standalone `Module`, `Class` and `Structure` blocks with comments and parameterless, comment-only `Sub` members. These blocks also support bounded `Function` members with literal `Return` statements. Most VB.NET code is still left unchanged.
 
 ## Project goals
 
@@ -20,7 +20,7 @@ The scope is formatting. Language services such as IntelliSense, diagnostics and
 - Initial indentation for standalone `Module`/`Class`/`Structure` blocks and their comment-only `Sub` members, plus bounded `Function` members, using editor spaces/tabs settings.
 - Automated checks for source preservation, token offsets and repeatable formatting.
 
-Executable statements, other member/block forms, spacing and keyword casing are planned. Extension-specific settings and Prettier configuration compatibility are not implemented yet. See the [formatting scope](docs/formatting.md#comment-only-module-blocks) and [tokenizer reference](docs/tokenizer.md#overview) for current limits.
+Other executable statements, member/block forms, spacing and keyword casing are planned. Extension-specific settings and Prettier configuration compatibility are not implemented yet. See the [formatting scope](docs/formatting.md#comment-only-module-blocks) and [tokenizer reference](docs/tokenizer.md#overview) for current limits.
 
 ## Try it locally
 

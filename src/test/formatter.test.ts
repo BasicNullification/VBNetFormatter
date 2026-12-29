@@ -1788,7 +1788,7 @@ test('Module Function modifiers reject malformed prefixes and wrong declaration 
 		]) {
 			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source);
 		}
-		for (const body of [...unsupportedModuleBodies, 'Return 1', 'Exit Function', 'F = 1']) {
+		for (const body of [...unsupportedModuleBodies, 'Return 1 + 2', 'Exit Function', 'F = 1']) {
 			const source = `  Module M\nPublic Sub Before()\nEnd Sub\n${modifier} Function F() As Integer\n' tentative edit\n${body}\nEnd Function\nEnd Module`;
 			for (const options of indentationOptions) {
 				assert.equal(formatDocument(source, options), source);
@@ -1914,7 +1914,7 @@ test('Module Function boundaries reject incomplete, nested, mismatched and wrong
 		assert.equal(formatDocument(source), source);
 });
 
-for (const body of [...unsupportedModuleBodies, 'Return 1', 'Exit Function', 'F = 1', 'Call Main()', 'Structure S\nEnd Structure']) {
+for (const body of [...unsupportedModuleBodies, 'Return 1 + 2', 'Exit Function', 'F = 1', 'Call Main()', 'Structure S\nEnd Structure']) {
 	test(`Module Functions preserve unsupported body and module-level code: ${JSON.stringify(body)}`, () => {
 		for (const contents of [`Function F() As Integer\n' body\n${body}\nEnd Function`, `Function F() As Integer\nEnd Function\n${body}\nFunction G() As Result\nEnd Function`]) {
 			const source = `  Module M\n' tentative edit\n${contents}\nEnd Module`;
@@ -1954,6 +1954,69 @@ test('Class and Structure Functions retain their parent across mixed members and
 	for (const member of ['Protected Function F() As Integer\nEnd Function', 'Protected Friend Function F() As Integer\nEnd Function', 'Private Protected Function F() As Integer\nEnd Function']) {
 		const input = `  Structure S\n${member}\nEnd Structure`;
 		assert.equal(formatDocument(input), input);
+	}
+});
+
+test('Function literal Returns preserve literal text and trailing comments', () => {
+	for (const literal of ['0', '1_024UL', '&H_FFUS', '&B10', '&O77', '.25', '1.25e-2F', '""', '"café 😀"', '"a""b"', '"x"c', '#1/2/2003#', '#1:02 PM#', 'TrUe', 'False', 'Nothing']) {
+		const source = `  Module M\nPublic Function F() As Object\n\tReTuRn\t${literal} ' raw tail  \n End Function\n End Module`;
+		const expected = `Module M\n    Public Function F() As Object\n        ReTuRn\t${literal} ' raw tail  \n    End Function\nEnd Module`;
+		assert.equal(formatDocument(source), expected);
+		assert.equal(formatDocument(expected), expected);
+	}
+});
+
+test('Function literal Returns keep body indentation and parent transitions with mixed EOLs', () => {
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			const source = `\uFEFF  Friend ${parent} [café]\r\nPrivate Sub Before()\nEnd Sub\rPublic Function F() As Object\u2028' body\nReturn "a""b" REM tail\r\n \t\n Return Nothing\u2029 End Function\n' between\nFunction G() As Boolean\nReturn True\nEnd Function\nFriend Sub After()\nEnd Sub\n End ${parent}\n  ' outside`;
+			const expected = `\uFEFFFriend ${parent} [café]\r\n${indent}Private Sub Before()\n${indent}End Sub\r${indent}Public Function F() As Object\u2028${indent.repeat(2)}' body\n${indent.repeat(2)}Return "a""b" REM tail\r\n \t\n${indent.repeat(2)}Return Nothing\u2029${indent}End Function\n${indent}' between\n${indent}Function G() As Boolean\n${indent.repeat(2)}Return True\n${indent}End Function\n${indent}Friend Sub After()\n${indent}End Sub\nEnd ${parent}\n  ' outside`;
+			assert.equal(formatDocument(source, options), expected);
+			assert.equal(formatDocument(expected, options), expected);
+		}
+	}
+});
+
+test('Unsupported Returns and contexts roll back earlier Function indentation', () => {
+	for (const statement of [
+		'Return',
+		'Return -1',
+		'Return +1',
+		'Return 1 + 2',
+		'Return (1)',
+		'Return value',
+		'Return F()',
+		'Return [True]',
+		'Return TrueValue',
+		'Return 1 : Return 2',
+		'Return 1, 2',
+		'Return 1_',
+		'Return 1e',
+		'Return 1.2.3',
+		'Return "unfinished',
+		'Return "ends""',
+		'Return "x" & "y"',
+		'Return $"{name}"',
+		'Return <a/>',
+		'Return <!--text-->',
+		'Return <![CDATA[text]]>',
+		'Return #unfinished',
+		'Return _\n1',
+		'Return 1 _\n+ 2',
+		'Return\u20031',
+		'Return"x"',
+		'Return#1/2/2003#',
+		'Return “x”'
+	]) {
+		const source = `  Module M\nFunction F() As Object\nReturn 1\n${statement}\nEnd Function\nEnd Module`;
+		assert.equal(formatDocument(source), source, statement);
+	}
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const contents of ['Return 1', 'Sub S()\nReturn 1\nEnd Sub', 'Return 1\nFunction F() As Integer\nEnd Function', 'Function F() As Integer\nReturn 1\nEnd Function\nReturn 2']) {
+			const source = `  ${parent} M\n${contents}\nEnd ${parent}`;
+			assert.equal(formatDocument(source), source);
+		}
 	}
 });
 

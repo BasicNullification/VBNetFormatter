@@ -27,7 +27,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			continue;
 		}
 
-		// A trailing comment is opaque; nothing else may follow either boundary.
+		// A trailing comment is opaque; nothing else may follow the statement.
 		if (content.at(-1)?.kind === 'comment') content.pop();
 		if (
 			(state === 'before' || state === 'module' || state === 'class' || state === 'structure') &&
@@ -93,6 +93,15 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		} else if (state === 'function' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'function') {
 			state = functionParent;
 			level = 1;
+		} else if (
+			state === 'function' &&
+			first === 'return' &&
+			content.length === 2 &&
+			(['number', 'character', 'date'].includes(second.kind) ||
+				(second.kind === 'string' && /^"(?:[^"\u201C\u201D]|"")*"$/.test(second.text)) ||
+				(second.kind === 'word' && ['true', 'false', 'nothing'].includes(second.text.toLowerCase())))
+		) {
+			level = 2;
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
 			state = subParent;
 			level = 1;
