@@ -2022,6 +2022,9 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				' \t',
 				'Return',
 				'Exit Sub',
+				" ElseIf True Then'next branch",
+				'Return',
+				'ElseIf False Then',
 				' eLsE\tREM branch  ',
 				"' else café 😀",
 				' Return',
@@ -2033,6 +2036,7 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				'End If',
 				'If True Then',
 				" ElseIf True Then'empty alternative",
+				'ElseIf False Then',
 				'End If',
 				'If True Then',
 				'End If',
@@ -2044,6 +2048,8 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				'ElseIf True Then',
 				'Return "elseif"',
 				'Exit Function',
+				' ElseIf False Then',
+				'Return -2',
 				' Else',
 				'Return Nothing',
 				'Exit Function',
@@ -2067,6 +2073,9 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				' \t',
 				`${indent.repeat(3)}Return`,
 				`${indent.repeat(3)}Exit Sub`,
+				`${indent.repeat(2)}ElseIf True Then'next branch`,
+				`${indent.repeat(3)}Return`,
+				`${indent.repeat(2)}ElseIf False Then`,
 				`${indent.repeat(2)}eLsE\tREM branch  `,
 				`${indent.repeat(3)}' else café 😀`,
 				`${indent.repeat(3)}Return`,
@@ -2078,6 +2087,7 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				`${indent.repeat(2)}End If`,
 				`${indent.repeat(2)}If True Then`,
 				`${indent.repeat(2)}ElseIf True Then'empty alternative`,
+				`${indent.repeat(2)}ElseIf False Then`,
 				`${indent.repeat(2)}End If`,
 				`${indent.repeat(2)}If True Then`,
 				`${indent.repeat(2)}End If`,
@@ -2089,6 +2099,8 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				`${indent.repeat(2)}ElseIf True Then`,
 				`${indent.repeat(3)}Return "elseif"`,
 				`${indent.repeat(3)}Exit Function`,
+				`${indent.repeat(2)}ElseIf False Then`,
+				`${indent.repeat(3)}Return -2`,
 				`${indent.repeat(2)}Else`,
 				`${indent.repeat(3)}Return Nothing`,
 				`${indent.repeat(3)}Exit Function`,
@@ -2132,7 +2144,9 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True Then\nElse\nEnd Sub',
 		'If True Then\nElse\nEnd Function',
 		'ElseIf True Then',
-		'If True Then\nElseIf False Then\nElseIf True Then\nEnd If',
+		'If True Then\nElseIf False Then\nElseIf flag Then\nEnd If',
+		'If True Then\nElseIf False Then\nElse\nElseIf True Then\nEnd If',
+		'If True Then\nElseIf False Then\nElseIf True Then\nElse\nElse\nEnd If',
 		'If True Then\nElseIf flag Then\nEnd If',
 		'If True Then\nElseIf [True] Then\nEnd If',
 		'If True Then\nElseIf (True) Then\nEnd If',
@@ -2158,7 +2172,7 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 	]) {
 		for (const procedure of ['Sub S()', 'Function F() As Object']) {
 			const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
-			const source = `  Module M\n${procedure}\nIf True Then\n' accepted block\nElseIf False Then\n' accepted conditional alternative\nElse\n' accepted alternative\nEnd If\n${contents}\nEnd ${end}\nEnd Module`;
+			const source = `  Module M\n${procedure}\nIf True Then\n' accepted block\nElseIf False Then\n' accepted conditional alternative\nElseIf True Then\n' another alternative\nElse\n' accepted alternative\nEnd If\n${contents}\nEnd ${end}\nEnd Module`;
 			assert.equal(formatDocument(source), source, `${procedure}: ${contents}`);
 		}
 	}
