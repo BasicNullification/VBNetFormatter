@@ -35,11 +35,14 @@
     "build": "tsc -p tsconfig.json",
     "watch": "tsc -p tsconfig.json --watch",
     "test": "npm run build && node --test dist/test/formatter.test.js",
+    "test:host": "npm run build && node dist/test/host/runHostTests.js",
+    "test:all": "npm run check && npm test && npm run test:host",
     "check": "tsc -p tsconfig.json --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "@types/vscode": "~1.96.0",
+    "@vscode/test-electron": "^3.1.0",
     "typescript": "~5.9.3"
   }
 }

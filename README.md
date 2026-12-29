@@ -24,7 +24,7 @@ Other executable statements, member/block forms, spacing and keyword casing are 
 
 ## Try it locally
 
-You need VS Code 1.96 or newer, Node.js 20+ and npm. From the project directory:
+You need VS Code 1.96 or newer, Node.js 22+ and npm for development. From the project directory:
 
 ```powershell
 npm ci
@@ -40,6 +40,7 @@ Activation and basic coexistence with VB.NET Language Support have passed a [VS 
 Start with the [technical documentation](docs/README.md) for an architecture overview and links to the supporting guides.
 
 - [Development guide](docs/development.md): setup, project structure, validation and host smoke tests, including Visual Studio 2026.
+- [Automated testing](docs/testing.md): one-command validation, isolated VS Code host tests and CI.
 - [Tokenizer reference](docs/tokenizer.md): supported syntax, preservation guarantees, limitations and VB.NET specification references.
 
 Contributions should focus on small, independently testable improvements that preserve source behavior. See the [implementation principles](docs/development.md#implementation-principles) and run the [development checks](docs/development.md#build-and-run) before submitting changes.

@@ -8,11 +8,14 @@
     {
       "files": "*.md",
       "options": {
+        "tabWidth": 2,
+        "useTabs": false,
+        "printWidth": 215,
         "proseWrap": "never"
       }
     },
     {
-      "files": ["*.json", "*.html", "*.xaml", "*.xml", "*.prettierrc"],
+      "files": ["*.html", "*.json", "*.prettierrc", "*.yml", "*.xaml", "*.xml"],
       "options": {
         "tabWidth": 2,
         "useTabs": false

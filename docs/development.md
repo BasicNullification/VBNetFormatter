@@ -5,7 +5,7 @@
 ## Prerequisites
 
 - VS Code stable (minimum supported version 1.96)
-- Node.js 20+ and npm
+- Node.js 22+ and npm (required by the development-only VS Code test runner)
 - Optional: Visual Studio 2026 with the JavaScript/TypeScript project system and Node.js tooling
 
 ## Build and run
@@ -16,9 +16,10 @@ From the project directory:
 npm ci
 npm run check
 npm test
+npm run test:host
 ```
 
-`npm run check` runs strict TypeScript checking. `npm test` builds the project and runs the unit tests. Use `npm run build` for a build alone or `npm run watch` while developing.
+`npm run check` runs strict TypeScript checking. `npm test` builds the project and runs the unit tests. `npm run test:host` launches isolated automated VS Code integration checks. `npm run test:all` runs all three layers; see [automated testing](testing.md#commands) for setup, version selection and CI. Use `npm run build` for a build alone or `npm run watch` while developing.
 
 The npm scripts use the project's pinned TypeScript version. VS Code can use a newer bundled version: `compilerOptions.types` explicitly includes `node` so the existing `@types/node` dependency supplies built-in modules and globals such as `node:fs` and `__dirname` in both environments. TypeScript 6 no longer automatically includes every visible ambient type package; see the [types option](https://www.typescriptlang.org/tsconfig/types).
 
@@ -31,6 +32,8 @@ Open `VBNetFormatter.slnx` in Visual Studio 2026 for project navigation and npm-
 - `src/extension.ts`: VS Code formatter registration and cancellation handling.
 - `src/formatter/`: standalone formatting engine and lossless tokenizer, independent of VS Code.
 - `src/test/formatter.test.ts`: tokenizer and preservation tests.
+- `src/test/host/`: isolated VS Code launcher and provider integration assertions.
+- `.github/workflows/test.yml`: Windows/Linux automated validation.
 - `.vscode/launch.json` and `.vscode/tasks.json`: shared extension debug launch and build task.
 - `VBNetFormatter.slnx` and `VBNetFormatter.esproj`: Visual Studio entry point.
 
@@ -42,7 +45,7 @@ Use strict TypeScript and conservative, context-aware tokenization. Preserve sou
 
 The automated suite checks exact source reconstruction, contiguous UTF-16 token offsets, string/comment boundaries, newline token boundaries, and exact formatting/preservation with spaces and tabs. Fixtures include incomplete syntax, Unicode, directives, interpolation and XML. Preservation coverage does not imply that the tokenizer recognizes those constructs.
 
-Run host smoke tests when assessing host behavior; successful unit tests do not verify extension activation or compatibility with other extensions. The validation record documents the completed [VS Code smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) and [Visual Studio 2026 loading/build check](host-validation.md#visual-studio-smoke-completion-on-2026-12-23), with their limits:
+The [automated host suite](testing.md#extension-host-runner) verifies activation, provider dispatch, exact edits, saved output and repeat-call behavior in an isolated VS Code instance. Unit tests alone do not establish host integration. Use manual smoke checks for UI behavior and coexistence with other extensions. The validation record documents the completed [VS Code smoke sample](host-validation.md#vs-code-smoke-completion-on-2026-12-23) and [Visual Studio 2026 loading/build check](host-validation.md#visual-studio-smoke-completion-on-2026-12-23), with their limits:
 
 Use the [reusable fixture and host validation record](host-validation.md#reusable-vs-code-fixture) to record actual results and outstanding checks.
 
@@ -63,6 +66,8 @@ Keep the root README focused on the project overview, current capabilities and h
 Foundation (0.1) is complete: the [bounded lexical baseline and tokenizer readiness review](foundation.md#readiness-review), [VS Code activation/coexistence smoke checks](host-validation.md#vs-code-smoke-completion-on-2026-12-23) and [Visual Studio 2026 project loading/build](host-validation.md#visual-studio-smoke-completion-on-2026-12-23) are verified for their documented samples. General XML and interpolation expressions remain in Advanced Syntax (0.5).
 
 **Current milestone — Indentation (0.2):** introduce conservative indentation for supported declarations, member bodies and control-flow blocks, including nesting, incomplete code, and tabs versus spaces. Each source-changing rule needs explicit safety and regression coverage, including preservation of unsupported XML and ambiguous contexts.
+
+Indentation feature work is temporarily paused while the [automated integration testing](testing.md) capability from Settings and Tooling (0.6), tracked in [issue #26](https://github.com/BasicNullification/VBNetFormatter/issues/26), is brought forward. Existing milestone acceptance criteria remain in place.
 
 **Upcoming milestone — Whitespace and punctuation (0.3):** add context-aware operator spacing, punctuation and member-access rules while preserving meaningful whitespace and continuations. Keep unsupported contexts unchanged and verify preservation and idempotence for each supported rule.
 

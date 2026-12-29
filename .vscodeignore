@@ -1,4 +1,6 @@
 .vscode/**
+.vscode-test/**
+.github/**
 .vs/**
 src/**
 dist/test/**
