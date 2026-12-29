@@ -12,7 +12,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
 	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
-	let functionParent: 'module' | 'class' = 'module';
+	let functionParent: 'module' | 'class' | 'structure' = 'module';
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -40,7 +40,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			const keyword = content[0];
 			if (
 				keyword?.kind !== 'word' ||
-				!(state === 'before' ? ['module', 'class', 'structure'] : state === 'structure' ? ['sub'] : ['sub', 'function']).includes(keyword.text.toLowerCase()) ||
+				!(state === 'before' ? ['module', 'class', 'structure'] : ['sub', 'function']).includes(keyword.text.toLowerCase()) ||
 				keyword.offset === modifier.offset + modifier.text.length
 			)
 				return source;
@@ -72,7 +72,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			state = 'sub';
 			level = 1;
 		} else if (
-			(state === 'module' || state === 'class') &&
+			(state === 'module' || state === 'class' || state === 'structure') &&
 			first === 'function' &&
 			content.length === 6 &&
 			isName &&
