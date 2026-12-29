@@ -123,13 +123,13 @@ Module Example
 End Module
 ```
 
-Value-bearing Sub Returns, colon-separated statements, continuations, bare Returns in Functions and Returns outside a supported procedure remain unsupported. Any unsupported line or incomplete procedure boundary preserves the entire document, including earlier supported bare Returns. Parameter lists and nesting remain outside this subset; `Exit Sub` is the additional supported statement below.
+Value-bearing Sub Returns, colon-separated statements, continuations, bare Returns in Functions and Returns outside a supported procedure remain unsupported. Any unsupported line or incomplete procedure boundary preserves the entire document, including earlier supported bare Returns. Parameter lists and nested procedure declarations remain outside this subset; `Exit Sub` is the additional supported statement below.
 
 ## Exit Sub statements
 
 Supported parameterless Subs in Module, Class and Structure blocks may also contain `Exit Sub`. This follows Microsoft's [Exit Sub statement rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/exit-statement#statements). Exactly these two keyword tokens are accepted, separated by ASCII spaces/tabs and optionally followed by an opaque comment. Their original casing, internal spacing and trailing text remain exact; only leading indentation changes to two editor-configured levels.
 
-An `Exit Sub` line does not close the formatter's Sub scope: subsequent body comments, bare Returns and Exit Sub statements retain their body indentation until `End Sub`. No reachability analysis is performed. Other Exit targets, missing/extra tokens, bracketed keywords, continuations, colon-separated statements and Exit Sub outside a supported Sub remain unsupported and preserve the entire document, including earlier accepted statements. `Exit Function` is supported only in the Functions described below; nested control flow remains unsupported.
+An `Exit Sub` line does not close the formatter's Sub scope: subsequent body comments, bare Returns and Exit Sub statements retain their body indentation until `End Sub`. No reachability analysis is performed. Other Exit targets, missing/extra tokens, bracketed keywords, continuations, colon-separated statements and Exit Sub outside a supported Sub remain unsupported and preserve the entire document, including earlier accepted statements. `Exit Function` is supported only in the Functions described below; nested control flow is limited to the [literal-Boolean If blocks](#literal-boolean-multiline-if-blocks) described below.
 
 ## Exit Function statements
 
@@ -157,15 +157,19 @@ This is a bounded subset of Microsoft's [Return syntax](https://learn.microsoft.
 
 ## Literal-Boolean multiline If blocks
 
-Supported parameterless Subs and Functions may contain complete, nonnested `If True Then` or `If False Then` blocks, with zero or more `ElseIf True Then` or `ElseIf False Then` branches before one optional `Else`, and closed by `End If`. The keywords and Boolean word are case-insensitive, with ASCII spaces/tabs required between them. If, ElseIf, Else and terminator lines may have opaque trailing comments. Else must occupy its own statement line without a condition or body statement on that line. Explicit `Then` is required on If and ElseIf headers for this subset, even though VB permits its omission in multiline syntax. This follows the bounded form of Microsoft's [multiline If syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#multiline-syntax); [single-line If](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#single-line-syntax) remains unsupported.
+Supported parameterless Subs and Functions may contain complete `If True Then` or `If False Then` blocks, with zero or more `ElseIf True Then` or `ElseIf False Then` branches before one optional `Else`, and closed by `End If`. The keywords and Boolean word are case-insensitive, with ASCII spaces/tabs required between them. If, ElseIf, Else and terminator lines may have opaque trailing comments. Else must occupy its own statement line without a condition or body statement on that line. Explicit `Then` is required on If and ElseIf headers for this subset, even though VB permits its omission in multiline syntax. This follows the bounded form of Microsoft's [multiline If syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#multiline-syntax); [single-line If](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#single-line-syntax) remains unsupported.
 
-The If, ElseIf, Else and End If lines receive two editor-configured indentation levels. Body comments and already supported procedure statements in any branch receive three. Subs may use bare Return or Exit Sub; Functions may use supported literal Returns or Exit Function. Blank-line whitespace, comments, literal text, casing, inline/trailing spacing, Unicode, BOM and each physical line ending remain exact. Any branch may be empty, and successive nonnested blocks are allowed. After End If, formatting returns to the containing procedure's two-level body indentation. Neither Boolean value causes the formatter to select or discard code.
+An outer If, ElseIf, Else or End If line receives two editor-configured indentation levels. Each nested If adds one level to its boundaries and body; body comments and already supported procedure statements receive one level more than their containing If boundaries. Nested blocks are accepted in any branch, with Else/ElseIf order checked independently for each open block, following the structure of Microsoft's [nested If example](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#nested-syntax-example). Subs may use bare Return or Exit Sub; Functions may use supported literal Returns or Exit Function. Blank-line whitespace, comments, literal text, casing, inline/trailing spacing, Unicode, BOM and each physical line ending remain exact. Any branch may be empty, and successive blocks are allowed. After End If, formatting returns to the enclosing branch's indentation, or the containing procedure's two-level body indentation when the outer block closes. Neither Boolean value causes the formatter to select or discard code.
 
 ```vb
 Module Example
     Function Read() As Integer
         If True Then
-            Return 42
+            If False Then
+                Return 42
+            Else
+                Return 41
+            End If
         ElseIf False Then
             Return 2
         ElseIf True Then
@@ -178,7 +182,7 @@ Module Example
 End Module
 ```
 
-General or parenthesized conditions, omitted Then, single-line statements, labels, nested If blocks and other control-flow forms remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before its If closes preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
+General or parenthesized conditions, omitted Then, single-line statements, labels and other control-flow forms remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
 
 ## Options and preservation
 

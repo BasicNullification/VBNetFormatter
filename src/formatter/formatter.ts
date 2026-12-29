@@ -13,8 +13,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
 	let functionParent: 'module' | 'class' | 'structure' = 'module';
-	let inIf = false;
-	let hasElse = false;
+	const ifBlocks: { hasElse: boolean }[] = [];
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -25,20 +24,21 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (content.length === 0) continue; // Keep blank-line whitespace exactly.
 		if (content[0]!.kind === 'comment') {
 			if (state === 'module' || state === 'sub' || state === 'function' || state === 'class' || state === 'structure')
-				parts[index] = indent.repeat((state === 'sub' || state === 'function' ? 2 : 1) + (inIf ? 1 : 0)) + line.replace(/^[ \t]*/, '');
+				parts[index] = indent.repeat((state === 'sub' || state === 'function' ? 2 : 1) + ifBlocks.length) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 
 		// A trailing comment is opaque; nothing else may follow the statement.
 		if (content.at(-1)?.kind === 'comment') content.pop();
 		if (content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'else') {
-			if (!inIf || hasElse) return source;
-			hasElse = true;
-			parts[index] = indent.repeat(2) + line.replace(/^[ \t]*/, '');
+			const block = ifBlocks.at(-1);
+			if (!block || block.hasElse) return source;
+			block.hasElse = true;
+			parts[index] = indent.repeat(1 + ifBlocks.length) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if (state === 'sub' && content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'return') {
-			parts[index] = indent.repeat(2 + (inIf ? 1 : 0)) + line.replace(/^[ \t]*/, '');
+			parts[index] = indent.repeat(2 + ifBlocks.length) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if (
@@ -65,7 +65,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		let level = 0;
 		if (
 			(state === 'sub' || state === 'function') &&
-			((!inIf && first === 'if') || (inIf && !hasElse && first === 'elseif')) &&
+			(first === 'if' || (first === 'elseif' && ifBlocks.at(-1)?.hasElse === false)) &&
 			content.length === 3 &&
 			second.kind === 'word' &&
 			['true', 'false'].includes(second.text.toLowerCase()) &&
@@ -73,15 +73,12 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			content[2]!.text.toLowerCase() === 'then' &&
 			content[2]!.offset > second.offset + second.text.length
 		) {
-			if (first === 'if') {
-				inIf = true;
-				hasElse = false;
-			}
-			level = 2;
-		} else if (inIf && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'if') {
-			inIf = false;
-			level = 2;
-		} else if (inIf && first === 'end') {
+			if (first === 'if') ifBlocks.push({ hasElse: false });
+			level = 1 + ifBlocks.length;
+		} else if (ifBlocks.length > 0 && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'if') {
+			ifBlocks.pop();
+			level = 2 + ifBlocks.length;
+		} else if (ifBlocks.length > 0 && first === 'end') {
 			return source; // A procedure cannot close while its If is still open.
 		} else if (state === 'before' && first === 'module' && content.length === 2 && isName) {
 			state = 'module';
@@ -134,9 +131,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					(second.kind === 'word' && ['true', 'false', 'nothing'].includes(second.text.toLowerCase())))) ||
 				(content.length === 3 && second.kind === 'other' && ['+', '-'].includes(second.text) && content[2]!.kind === 'number'))
 		) {
-			level = 2 + (inIf ? 1 : 0);
+			level = 2 + ifBlocks.length;
 		} else if (first === 'exit' && content.length === 2 && second.kind === 'word' && (state === 'sub' || state === 'function') && second.text.toLowerCase() === state) {
-			level = 2 + (inIf ? 1 : 0);
+			level = 2 + ifBlocks.length;
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
 			state = subParent;
 			level = 1;
@@ -152,5 +149,5 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		parts[index] = indent.repeat(level) + line.replace(/^[ \t]*/, '');
 	}
 
-	return state === 'after' && !inIf ? bom + parts.join('') : source;
+	return state === 'after' && ifBlocks.length === 0 ? bom + parts.join('') : source;
 }
