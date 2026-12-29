@@ -129,7 +129,13 @@ Value-bearing Sub Returns, colon-separated statements, continuations, bare Retur
 
 Supported parameterless Subs in Module, Class and Structure blocks may also contain `Exit Sub`. This follows Microsoft's [Exit Sub statement rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/exit-statement#statements). Exactly these two keyword tokens are accepted, separated by ASCII spaces/tabs and optionally followed by an opaque comment. Their original casing, internal spacing and trailing text remain exact; only leading indentation changes to two editor-configured levels.
 
-An `Exit Sub` line does not close the formatter's Sub scope: subsequent body comments, bare Returns and Exit Sub statements retain their body indentation until `End Sub`. No reachability analysis is performed. Other Exit targets, missing/extra tokens, bracketed keywords, continuations, colon-separated statements and Exit Sub outside a supported Sub remain unsupported and preserve the entire document, including earlier accepted statements. `Exit Function` and nested control flow remain unsupported.
+An `Exit Sub` line does not close the formatter's Sub scope: subsequent body comments, bare Returns and Exit Sub statements retain their body indentation until `End Sub`. No reachability analysis is performed. Other Exit targets, missing/extra tokens, bracketed keywords, continuations, colon-separated statements and Exit Sub outside a supported Sub remain unsupported and preserve the entire document, including earlier accepted statements. `Exit Function` is supported only in the Functions described below; nested control flow remains unsupported.
+
+## Exit Function statements
+
+Supported parameterless Functions in Module, Class and Structure blocks may contain `Exit Function`, following Microsoft's [Exit Function statement rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/exit-statement#statements). Exactly these two keyword tokens are accepted, separated by ASCII spaces/tabs and optionally followed by an opaque comment. Only leading indentation changes to two editor-configured levels; casing, internal/trailing spacing, comments, Unicode, BOM and physical line endings remain exact.
+
+Function scope remains active until `End Function`. Body comments, supported literal Returns and additional Exit Function statements may follow; no reachability, return-value or type analysis is performed. This rule does not add assignment statements or change the required simple explicit `As` return type. Other Exit targets, malformed/extra tokens, bracketed keywords, continuations, colon-separated statements, incomplete procedures and Exit Function outside a supported Function preserve the entire document, including earlier accepted statements. Exit Function in a Sub and Exit Sub in a Function remain unsupported.
 
 ## Literal Return statements in Functions
 
