@@ -3,6 +3,7 @@
   "displayName": "VB.NET Formatter",
   "description": "A lightweight, standalone VB.NET formatter for VS Code.",
   "version": "0.1.0",
+  "license": "MIT",
   "publisher": "basicnullification",
   "type": "commonjs",
   "engines": {

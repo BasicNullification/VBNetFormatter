@@ -1,5 +1,7 @@
 # VB.NET Formatter
 
+[![Tests](https://github.com/BasicNullification/VBNetFormatter/actions/workflows/test.yml/badge.svg?branch=main)](https://github.com/BasicNullification/VBNetFormatter/actions/workflows/test.yml) [![Latest release](https://img.shields.io/github/v/release/BasicNullification/VBNetFormatter?include_prereleases)](https://github.com/BasicNullification/VBNetFormatter/releases) [![VS Code: 1.96+](https://img.shields.io/badge/VS%20Code-1.96%2B-007ACC)](package.json) [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](tsconfig.json) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 A lightweight VB.NET formatter for Visual Studio Code, written in TypeScript.
 
 **Early development — v0.1.0 pre-release.** Initial indentation supports standalone `Module`, `Class` and `Structure` blocks with comments and parameterless `Sub` members, including bare `Return` statements. These blocks also support bounded `Function` members with literal `Return` statements. Most VB.NET code is still left unchanged.
