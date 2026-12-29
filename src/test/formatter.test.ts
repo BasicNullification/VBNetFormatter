@@ -2003,6 +2003,7 @@ test('Return and procedure Exit statements keep body indentation and parent tran
 });
 
 test('Literal-Boolean multiline If blocks preserve text and restore procedure indentation', () => {
+	const omitThen = (text: string) => text.replace(/[ \t]+Then\b/gi, '');
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2154,6 +2155,8 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			]);
 			assert.equal(formatDocument(source, options), expected);
 			assert.equal(formatDocument(expected, options), expected);
+			assert.equal(formatDocument(omitThen(source), options), omitThen(expected));
+			assert.equal(formatDocument(omitThen(expected), options), omitThen(expected));
 		}
 	}
 });
@@ -2167,6 +2170,11 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If (True) Then\nEnd If',
 		'If True Then Return',
 		'If True Then : Return',
+		'If True Return\nEnd If',
+		'If True :\nEnd If',
+		'If True _\nEnd If',
+		'If True Then Then\nEnd If',
+		'If True\u2003\nEnd If',
 		'If\u2003True Then\nEnd If',
 		'If True\u2003Then\nEnd If',
 		'If True Then',
@@ -2193,7 +2201,9 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True Then\nElseIf flag Then\nEnd If',
 		'If True Then\nElseIf [True] Then\nEnd If',
 		'If True Then\nElseIf (True) Then\nEnd If',
-		'If True Then\nElseIf True\nEnd If',
+		'If True\nElseIf\nEnd If',
+		'If True\nElseIf True Return\nEnd If',
+		'If True\nElse\nElseIf False\nEnd If',
 		'If True Then\nElseIf\u2003True Then\nEnd If',
 		'If True Then\nElseIf True\u2003Then\nEnd If',
 		'If True Then\nElseIf True Then Return\nEnd If',

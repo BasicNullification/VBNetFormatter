@@ -66,12 +66,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (
 			(state === 'sub' || state === 'function') &&
 			(first === 'if' || (first === 'elseif' && ifBlocks.at(-1)?.hasElse === false)) &&
-			content.length === 3 &&
 			second.kind === 'word' &&
 			['true', 'false'].includes(second.text.toLowerCase()) &&
-			content[2]!.kind === 'word' &&
-			content[2]!.text.toLowerCase() === 'then' &&
-			content[2]!.offset > second.offset + second.text.length
+			(content.length === 2 || (content.length === 3 && content[2]!.kind === 'word' && content[2]!.text.toLowerCase() === 'then' && content[2]!.offset > second.offset + second.text.length))
 		) {
 			if (first === 'if') ifBlocks.push({ hasElse: false });
 			level = 1 + ifBlocks.length;
