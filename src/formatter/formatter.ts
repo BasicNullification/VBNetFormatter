@@ -15,6 +15,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	let functionParent: 'module' | 'class' | 'structure' = 'module';
 	let inIf = false;
 	let hasElse = false;
+	let hasElseIf = false;
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -65,8 +66,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		let level = 0;
 		if (
 			(state === 'sub' || state === 'function') &&
-			!inIf &&
-			first === 'if' &&
+			((!inIf && first === 'if') || (inIf && !hasElse && !hasElseIf && first === 'elseif')) &&
 			content.length === 3 &&
 			second.kind === 'word' &&
 			['true', 'false'].includes(second.text.toLowerCase()) &&
@@ -74,8 +74,13 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			content[2]!.text.toLowerCase() === 'then' &&
 			content[2]!.offset > second.offset + second.text.length
 		) {
-			inIf = true;
-			hasElse = false;
+			if (first === 'if') {
+				inIf = true;
+				hasElse = false;
+				hasElseIf = false;
+			} else {
+				hasElseIf = true;
+			}
 			level = 2;
 		} else if (inIf && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'if') {
 			inIf = false;

@@ -157,15 +157,17 @@ This is a bounded subset of Microsoft's [Return syntax](https://learn.microsoft.
 
 ## Literal-Boolean multiline If blocks
 
-Supported parameterless Subs and Functions may contain complete, nonnested `If True Then` or `If False Then` blocks, with one optional `Else` branch and closed by `End If`. The keywords and Boolean word are case-insensitive, with ASCII spaces/tabs required between them. Header, Else and terminator lines may have opaque trailing comments. Else must occupy its own statement line without a condition or body statement on that line. Explicit `Then` is required for this subset, even though VB permits its omission in multiline syntax. This follows the bounded form of Microsoft's [multiline If syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#multiline-syntax); [single-line If](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#single-line-syntax) remains unsupported.
+Supported parameterless Subs and Functions may contain complete, nonnested `If True Then` or `If False Then` blocks, with one optional `ElseIf True Then` or `ElseIf False Then` branch before one optional `Else`, and closed by `End If`. The keywords and Boolean word are case-insensitive, with ASCII spaces/tabs required between them. If, ElseIf, Else and terminator lines may have opaque trailing comments. Else must occupy its own statement line without a condition or body statement on that line. Explicit `Then` is required on If and ElseIf headers for this subset, even though VB permits its omission in multiline syntax. This follows the bounded form of Microsoft's [multiline If syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#multiline-syntax); [single-line If](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#single-line-syntax) remains unsupported.
 
-The If, Else and End If lines receive two editor-configured indentation levels. Body comments and already supported procedure statements in either branch receive three. Subs may use bare Return or Exit Sub; Functions may use supported literal Returns or Exit Function. Blank-line whitespace, comments, literal text, casing, inline/trailing spacing, Unicode, BOM and each physical line ending remain exact. Either branch may be empty, and successive nonnested blocks are allowed. After End If, formatting returns to the containing procedure's two-level body indentation. Neither Boolean value causes the formatter to select or discard code.
+The If, ElseIf, Else and End If lines receive two editor-configured indentation levels. Body comments and already supported procedure statements in any branch receive three. Subs may use bare Return or Exit Sub; Functions may use supported literal Returns or Exit Function. Blank-line whitespace, comments, literal text, casing, inline/trailing spacing, Unicode, BOM and each physical line ending remain exact. Any branch may be empty, and successive nonnested blocks are allowed. After End If, formatting returns to the containing procedure's two-level body indentation. Neither Boolean value causes the formatter to select or discard code.
 
 ```vb
 Module Example
     Function Read() As Integer
         If True Then
             Return 42
+        ElseIf False Then
+            Return 2
         Else
             Return 1
         End If
@@ -174,7 +176,7 @@ Module Example
 End Module
 ```
 
-ElseIf, general or parenthesized conditions, omitted Then, single-line statements, labels, nested If blocks and other control-flow forms remain unsupported. An Else outside an open If, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before its If closes preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in either branch also preserve the entire document, including any earlier tentative indentation.
+Multiple ElseIf branches, general or parenthesized conditions, omitted Then, single-line statements, labels, nested If blocks and other control-flow forms remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before its If closes preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
 
 ## Options and preservation
 
