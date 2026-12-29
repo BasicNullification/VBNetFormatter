@@ -111,9 +111,11 @@ Structure Functions use the same parameterless, comment-only body and simple exp
 
 ## Literal Return statements in Functions
 
-The supported Module, Class and Structure Functions described above may additionally contain `Return` followed by one literal. These lines receive two editor-configured indentation levels, like Function body comments. Multiple Return lines and comments may coexist; this formatter does not analyze reachability or return-type compatibility. Subs remain comment-only.
+The supported Module, Class and Structure Functions described above may additionally contain `Return` followed by one literal, optionally preceded by a single `+` or `-` when the literal is numeric. These lines receive two editor-configured indentation levels, like Function body comments. Multiple Return lines and comments may coexist; this formatter does not analyze reachability or return-type compatibility. Subs remain comment-only.
 
 Accepted values are one tokenizer-recognized number, character or date literal; one complete string with ASCII double-quote delimiters and doubled-quote escapes; or the case-insensitive words `True`, `False` and `Nothing`. Numeric, character and date forms retain the [tokenizer limitations](tokenizer.md#overview), including the absence of numeric range, date/calendar and compiler/type validation. Strings must be complete; incomplete string tokens are insufficient for acceptance. Curly-quote string delimiters are outside this subset.
+
+A numeric Return may use one ASCII unary sign, such as `Return -42`, `Return + .25` or `Return -1.25e-2F`. This bounded shape follows the [unary plus result](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/operators/addition-operator#result) and [unary minus remarks](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/operators/subtraction-operator#remarks). The sign stays a separate token; literal recognition, suffixes and range/type limitations are unchanged. Repeated signs and signs on strings, dates, characters, Boolean/Nothing values, names or calls remain unsupported.
 
 ```vb
 Module Example
@@ -123,7 +125,7 @@ Module Example
 End Module
 ```
 
-This is a bounded subset of Microsoft's [Return syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#syntax) and [Function return rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#remarks). ASCII spaces/tabs must separate `Return` and the literal. Only leading indentation changes: keyword casing, literal spelling, inline/trailing whitespace, opaque trailing comments, Unicode, BOM, blank lines and each physical EOL remain exact. Signed values, parentheses, names/calls, operators, concatenation, XML, interpolation, continuations, bare Return, Return in a Sub or outside a Function, and other statements remain unsupported. Any unsupported line preserves the entire document, including earlier supported Returns. A [literal Return host sample](host-validation.md#literal-return-smoke-on-2026-12-28) verifies exact saved Module/CRLF/two-space output and repeated formatting.
+This is a bounded subset of Microsoft's [Return syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#syntax) and [Function return rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/return-statement#remarks). ASCII spaces/tabs must separate `Return` and the literal or sign. A numeric sign may touch its literal or be separated by ASCII spaces/tabs; that spacing is preserved. Only leading indentation changes: keyword casing, literal spelling, inline/trailing whitespace, opaque trailing comments, Unicode, BOM, blank lines and each physical EOL remain exact. Repeated signs, signed nonnumeric values, parentheses, names/calls, other operators, concatenation, XML, interpolation, continuations, bare Return, Return in a Sub or outside a Function, and other statements remain unsupported. Any unsupported line preserves the entire document, including earlier supported Returns. A [literal Return host sample](host-validation.md#literal-return-smoke-on-2026-12-28) verifies exact saved Module/CRLF/two-space output and repeated formatting.
 
 ## Options and preservation
 

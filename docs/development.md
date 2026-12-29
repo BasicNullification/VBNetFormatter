@@ -67,7 +67,7 @@ Foundation (0.1) is complete: the [bounded lexical baseline and tokenizer readin
 
 **Current milestone — Indentation (0.2):** introduce conservative indentation for supported declarations, member bodies and control-flow blocks, including nesting, incomplete code, and tabs versus spaces. Each source-changing rule needs explicit safety and regression coverage, including preservation of unsupported XML and ambiguous contexts.
 
-Indentation feature work is temporarily paused while the [automated integration testing](testing.md) capability from Settings and Tooling (0.6), tracked in [issue #26](https://github.com/BasicNullification/VBNetFormatter/issues/26), is brought forward. Existing milestone acceptance criteria remain in place.
+Indentation feature work has resumed after the automated integration testing capability from Settings and Tooling (0.6) was brought forward, reviewed and merged. The [automated host suite](testing.md) is available; [issue #26](https://github.com/BasicNullification/VBNetFormatter/issues/26) retains the remaining settings/cancellation acceptance. Existing milestone acceptance criteria remain in place.
 
 **Upcoming milestone — Whitespace and punctuation (0.3):** add context-aware operator spacing, punctuation and member-access rules while preserving meaningful whitespace and continuations. Keep unsupported contexts unchanged and verify preservation and idempotence for each supported rule.
 

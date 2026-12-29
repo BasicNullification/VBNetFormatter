@@ -45,7 +45,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			)
 				return source;
 		}
-		if ((content.length !== 2 && content.length !== 4 && content.length !== 6) || content[0]!.kind !== 'word') return source;
+		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 6) || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
 		if (second.offset === content[0]!.offset + content[0]!.text.length) return source;
@@ -96,10 +96,11 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		} else if (
 			state === 'function' &&
 			first === 'return' &&
-			content.length === 2 &&
-			(['number', 'character', 'date'].includes(second.kind) ||
-				(second.kind === 'string' && /^"(?:[^"\u201C\u201D]|"")*"$/.test(second.text)) ||
-				(second.kind === 'word' && ['true', 'false', 'nothing'].includes(second.text.toLowerCase())))
+			((content.length === 2 &&
+				(['number', 'character', 'date'].includes(second.kind) ||
+					(second.kind === 'string' && /^"(?:[^"\u201C\u201D]|"")*"$/.test(second.text)) ||
+					(second.kind === 'word' && ['true', 'false', 'nothing'].includes(second.text.toLowerCase())))) ||
+				(content.length === 3 && second.kind === 'other' && ['+', '-'].includes(second.text) && content[2]!.kind === 'number'))
 		) {
 			level = 2;
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
