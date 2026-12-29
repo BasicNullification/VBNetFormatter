@@ -49,7 +49,7 @@ End Module
 
 An optional single `Public`, `Friend` or `Private` modifier is accepted before `Sub`, separated by ASCII spaces/tabs. Original modifier casing, spacing and trailing comments remain exact; indentation is the same as an unmodified Sub. Modified and unmodified sibling procedures can coexist. Repeated/combined access modifiers and other procedure modifiers are excluded. In particular, `Protected`, `Protected Friend` and `Private Protected` are outside this Module-only subset. The outer Module accepts only its own `Public`/`Friend` subset described above.
 
-This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax) and [access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts), restricted by the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules). Parameter lists, omitted parentheses, type parameters, attributes, other modifiers, Handles/Implements clauses and executable statements other than the bare Returns described below remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
+This subset follows Microsoft's [Sub syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#syntax) and [access-modifier list](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/sub-statement#parts), restricted by the [Protected declaration-context rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/modifiers/protected#rules). Parameter lists, omitted parentheses, type parameters, attributes, other modifiers, Handles/Implements clauses and executable statements other than the bare Returns and Exit Sub statements described below remain unsupported. Subs must be complete, directly inside the Module and never nested; an invalid or incomplete sibling prevents all formatting.
 
 ## Comment-only Module Function members
 
@@ -123,11 +123,17 @@ Module Example
 End Module
 ```
 
-Value-bearing Sub Returns, colon-separated statements, continuations, bare Returns in Functions and Returns outside a supported procedure remain unsupported. Any unsupported line or incomplete procedure boundary preserves the entire document, including earlier supported bare Returns. Parameter lists, nesting and other executable Sub statements remain outside this subset.
+Value-bearing Sub Returns, colon-separated statements, continuations, bare Returns in Functions and Returns outside a supported procedure remain unsupported. Any unsupported line or incomplete procedure boundary preserves the entire document, including earlier supported bare Returns. Parameter lists and nesting remain outside this subset; `Exit Sub` is the additional supported statement below.
+
+## Exit Sub statements
+
+Supported parameterless Subs in Module, Class and Structure blocks may also contain `Exit Sub`. This follows Microsoft's [Exit Sub statement rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/exit-statement#statements). Exactly these two keyword tokens are accepted, separated by ASCII spaces/tabs and optionally followed by an opaque comment. Their original casing, internal spacing and trailing text remain exact; only leading indentation changes to two editor-configured levels.
+
+An `Exit Sub` line does not close the formatter's Sub scope: subsequent body comments, bare Returns and Exit Sub statements retain their body indentation until `End Sub`. No reachability analysis is performed. Other Exit targets, missing/extra tokens, bracketed keywords, continuations, colon-separated statements and Exit Sub outside a supported Sub remain unsupported and preserve the entire document, including earlier accepted statements. `Exit Function` and nested control flow remain unsupported.
 
 ## Literal Return statements in Functions
 
-The supported Module, Class and Structure Functions described above may additionally contain `Return` followed by one literal, optionally preceded by a single `+` or `-` when the literal is numeric. These lines receive two editor-configured indentation levels, like Function body comments. Multiple Return lines and comments may coexist; this formatter does not analyze reachability or return-type compatibility. Subs may contain the bare Returns described above.
+The supported Module, Class and Structure Functions described above may additionally contain `Return` followed by one literal, optionally preceded by a single `+` or `-` when the literal is numeric. These lines receive two editor-configured indentation levels, like Function body comments. Multiple Return lines and comments may coexist; this formatter does not analyze reachability or return-type compatibility. Subs may contain the bare Returns and Exit Sub statements described above.
 
 Accepted values are one tokenizer-recognized number, character or date literal; one complete string with ASCII double-quote delimiters and doubled-quote escapes; or the case-insensitive words `True`, `False` and `Nothing`. Numeric, character and date forms retain the [tokenizer limitations](tokenizer.md#overview), including the absence of numeric range, date/calendar and compiler/type validation. Strings must be complete; incomplete string tokens are insufficient for acceptance. Curly-quote string delimiters are outside this subset.
 

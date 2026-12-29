@@ -107,6 +107,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				(content.length === 3 && second.kind === 'other' && ['+', '-'].includes(second.text) && content[2]!.kind === 'number'))
 		) {
 			level = 2;
+		} else if (state === 'sub' && first === 'exit' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
+			level = 2;
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
 			state = subParent;
 			level = 1;

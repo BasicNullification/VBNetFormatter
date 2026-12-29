@@ -444,7 +444,7 @@ test('incomplete, misplaced, nested or mismatched Sub boundaries preserve the en
 	}
 });
 
-for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return 1', 'Call Main()', 'If ok Then\nEnd If', 'Sub Nested()\nEnd Sub']) {
+for (const body of [...unsupportedModuleBodies, 'Exit Function', 'Return 1', 'Call Main()', 'If ok Then\nEnd If', 'Sub Nested()\nEnd Sub']) {
 	test(`unsupported Sub body prevents all indentation: ${JSON.stringify(body)}`, () => {
 		const source = ` \tModule M\n' module\nSub Main()\n' tentative body edit\n${body}\nEnd Sub\nEnd Module`;
 		for (const options of indentationOptions) {
@@ -570,7 +570,7 @@ test('access modifier recovery never accepts incomplete or malformed Sub signatu
 		assert.equal(formatDocument(source), source);
 });
 
-for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return 1', 'Call Main()']) {
+for (const body of [...unsupportedModuleBodies, 'Exit Function', 'Return 1', 'Call Main()']) {
 	test(`access modifiers do not relax unsupported Sub body fallback: ${JSON.stringify(body)}`, () => {
 		for (const modifier of ['Public', 'Friend', 'Private']) {
 			const source = `  Module M\n${modifier} Sub First()\n' tentative edit\n${body}\nEnd Sub\nEnd Module`;
@@ -1053,7 +1053,7 @@ test('Structure Sub boundaries cannot close a different parent or permit nesting
 		assert.equal(formatDocument(source), source);
 });
 
-for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I', 'Structure Nested\nEnd Structure', 'Function F()\nEnd Function']) {
+for (const body of [...unsupportedModuleBodies, 'Exit Function', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I', 'Structure Nested\nEnd Structure', 'Function F()\nEnd Function']) {
 	test(`Structure Subs preserve unsupported content and structure-level code: ${JSON.stringify(body)}`, () => {
 		for (const contents of [`Sub Main()\n' body\n${body}\nEnd Sub`, `Sub First()\nEnd Sub\n${body}\nSub Last()\nEnd Sub`]) {
 			const source = `  Structure C\n' tentative structure edit\n${contents}\nEnd Structure`;
@@ -1164,7 +1164,7 @@ test('Class Sub boundaries cannot close a different parent or permit nesting', (
 		assert.equal(formatDocument(source), source);
 });
 
-for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I']) {
+for (const body of [...unsupportedModuleBodies, 'Exit Function', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I']) {
 	test(`Class Subs preserve unsupported content and class-level code: ${JSON.stringify(body)}`, () => {
 		for (const contents of [`Sub Main()\n' body\n${body}\nEnd Sub`, `Sub First()\nEnd Sub\n${body}\nSub Last()\nEnd Sub`]) {
 			const source = `  Class C\n' tentative class edit\n${contents}\nEnd Class`;
@@ -1290,7 +1290,7 @@ test('Structure header modifiers cannot migrate into member or nested declaratio
 	}
 });
 
-for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I', 'Exit Sub', 'Return 1', 'Structure Nested\nEnd Structure']) {
+for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I', 'Exit Function', 'Return 1', 'Structure Nested\nEnd Structure']) {
 	test(`Structure access modifiers retain whole-document fallback: ${JSON.stringify(body)}`, () => {
 		for (const modifier of ['Public', 'Friend']) {
 			for (const contents of [body, `Sub Main()\n' tentative edit\n${body}\nEnd Sub`]) {
@@ -1418,7 +1418,7 @@ test('Class header modifiers cannot migrate into member or nested declaration co
 	}
 });
 
-for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I', 'Exit Sub', 'Return 1']) {
+for (const body of [...unsupportedModuleBodies, 'Inherits Base', 'Implements I', 'Exit Function', 'Return 1']) {
 	test(`Class access modifiers retain whole-document fallback: ${JSON.stringify(body)}`, () => {
 		for (const modifier of ['Public', 'Friend']) {
 			for (const contents of [body, `Sub Main()\n' tentative edit\n${body}\nEnd Sub`]) {
@@ -1526,7 +1526,7 @@ test('Structure Sub modifiers retain malformed signature, constructor and contex
 	}
 });
 
-for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I', 'Structure Nested\nEnd Structure']) {
+for (const body of [...unsupportedModuleBodies, 'Exit Function', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I', 'Structure Nested\nEnd Structure']) {
 	test(`Structure Sub access modifiers preserve unsupported bodies entirely: ${JSON.stringify(body)}`, () => {
 		for (const modifier of ['Public', 'Friend', 'Private']) {
 			const source = `  Public Structure C\nSub First()\nEnd Sub\n${modifier} Sub Main()\n' tentative body edit\n${body}\nEnd Sub\nEnd Structure`;
@@ -1645,7 +1645,7 @@ test('Protected remains specific to Class members', () => {
 	}
 });
 
-for (const body of [...unsupportedModuleBodies, 'Exit Sub', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I']) {
+for (const body of [...unsupportedModuleBodies, 'Exit Function', 'Return 1', 'Call Main()', 'Inherits Base', 'Implements I']) {
 	test(`Class Sub access modifiers preserve unsupported bodies entirely: ${JSON.stringify(body)}`, () => {
 		for (const modifier of ['Public', 'Friend', 'Private', 'Protected']) {
 			const source = `  Public Class C\nSub First()\nEnd Sub\n${modifier} Sub Main()\n' tentative body edit\n${body}\nEnd Sub\nEnd Class`;
@@ -1990,26 +1990,46 @@ test('Function literal Returns preserve literal text and trailing comments', () 
 	}
 });
 
-test('Function and Sub Returns keep body indentation and parent transitions with mixed EOLs', () => {
+test('Return and Exit Sub statements keep body indentation and parent transitions with mixed EOLs', () => {
 	for (const parent of ['Module', 'Class', 'Structure']) {
 		for (const options of indentationOptions) {
 			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
-			const source = `\uFEFF  Friend ${parent} [café]\r\nPrivate Sub Before()\n Return\n\tReTuRn' café 😀  \nEnd Sub\rPublic Function F() As Object\u2028' body\nReturn "a""b" REM tail\r\n \t\n Return Nothing\u2029\tReturn\t- \t1.25e-2F\rEnd Function\n' between\nFunction G() As Boolean\nReturn True\nEnd Function\nFriend Sub After()\n Return REM exit\nEnd Sub\n End ${parent}\n  ' outside`;
-			const expected = `\uFEFFFriend ${parent} [café]\r\n${indent}Private Sub Before()\n${indent.repeat(2)}Return\n${indent.repeat(2)}ReTuRn' café 😀  \n${indent}End Sub\r${indent}Public Function F() As Object\u2028${indent.repeat(2)}' body\n${indent.repeat(2)}Return "a""b" REM tail\r\n \t\n${indent.repeat(2)}Return Nothing\u2029${indent.repeat(2)}Return\t- \t1.25e-2F\r${indent}End Function\n${indent}' between\n${indent}Function G() As Boolean\n${indent.repeat(2)}Return True\n${indent}End Function\n${indent}Friend Sub After()\n${indent.repeat(2)}Return REM exit\n${indent}End Sub\nEnd ${parent}\n  ' outside`;
+			const source = `\uFEFF  Friend ${parent} [café]\r\nPrivate Sub Before()\n eXiT\tSuB REM exit tail  \r' after exit\n Return\n\tReTuRn' café 😀  \nEnd Sub\rPublic Function F() As Object\u2028' body\nReturn "a""b" REM tail\r\n \t\n Return Nothing\u2029\tReturn\t- \t1.25e-2F\rEnd Function\n' between\nFunction G() As Boolean\nReturn True\nEnd Function\nFriend Sub After()\n Exit Sub\n Return REM exit\nEnd Sub\n End ${parent}\n  ' outside`;
+			const expected = `\uFEFFFriend ${parent} [café]\r\n${indent}Private Sub Before()\n${indent.repeat(2)}eXiT\tSuB REM exit tail  \r${indent.repeat(2)}' after exit\n${indent.repeat(2)}Return\n${indent.repeat(2)}ReTuRn' café 😀  \n${indent}End Sub\r${indent}Public Function F() As Object\u2028${indent.repeat(2)}' body\n${indent.repeat(2)}Return "a""b" REM tail\r\n \t\n${indent.repeat(2)}Return Nothing\u2029${indent.repeat(2)}Return\t- \t1.25e-2F\r${indent}End Function\n${indent}' between\n${indent}Function G() As Boolean\n${indent.repeat(2)}Return True\n${indent}End Function\n${indent}Friend Sub After()\n${indent.repeat(2)}Exit Sub\n${indent.repeat(2)}Return REM exit\n${indent}End Sub\nEnd ${parent}\n  ' outside`;
 			assert.equal(formatDocument(source, options), expected);
 			assert.equal(formatDocument(expected, options), expected);
 		}
 	}
 });
 
-test('Unsupported Sub statements roll back earlier bare Return indentation', () => {
+test('Unsupported Sub statements roll back earlier Return and Exit Sub indentation', () => {
 	for (const parent of ['Module', 'Class', 'Structure']) {
-		for (const statement of ['Return 1', 'Return -1', 'Return Nothing', 'Return value', 'Return : Return', 'Return()', 'Return _', 'Return\u2003', 'ReturnREM', '[Return]']) {
-			const source = `  ${parent} M\nPrivate Sub S()\n Return ' accepted first\n${statement}\nEnd Sub\nEnd ${parent}`;
+		for (const statement of [
+			'Return 1',
+			'Return -1',
+			'Return Nothing',
+			'Return value',
+			'Return : Return',
+			'Return()',
+			'Return _',
+			'Return\u2003',
+			'ReturnREM',
+			'[Return]',
+			'Exit',
+			'Exit Function',
+			'Exit [Sub]',
+			'ExitSub',
+			'Exit Sub extra',
+			'Exit Sub()',
+			'Exit Sub : Return',
+			'Exit\u2003Sub',
+			'Exit _\nSub'
+		]) {
+			const source = `  ${parent} M\nPrivate Sub S()\n Return ' accepted first\n Exit Sub\n${statement}\nEnd Sub\nEnd ${parent}`;
 			assert.equal(formatDocument(source), source, `${parent}: ${statement}`);
 			assert.equal(formatDocument(formatDocument(source)), source);
 		}
-		for (const contents of ['Return\nSub S()\nEnd Sub', 'Sub S()\nReturn\nEnd Sub\nReturn', 'Sub S()\nReturn']) {
+		for (const contents of ['Return\nSub S()\nEnd Sub', 'Sub S()\nReturn\nEnd Sub\nReturn', 'Exit Sub\nSub S()\nEnd Sub', 'Sub S()\nExit Sub\nEnd Sub\nExit Sub', 'Sub S()\nExit Sub']) {
 			const source = `  ${parent} M\n${contents}\nEnd ${parent}`;
 			assert.equal(formatDocument(source), source, `${parent}: ${contents}`);
 		}
@@ -2019,6 +2039,7 @@ test('Unsupported Sub statements roll back earlier bare Return indentation', () 
 test('Unsupported Returns and contexts roll back earlier Function indentation', () => {
 	for (const statement of [
 		'Return',
+		'Exit Sub',
 		'Return --1',
 		'Return + -1',
 		'Return +',
