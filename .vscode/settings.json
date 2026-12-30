@@ -1,4 +1,3 @@
 {
-  "editor.formatOnSave": true,
-  "js/ts.tsdk.path": "node_modules\\typescript\\lib"
+  "editor.formatOnSave": true
 }
