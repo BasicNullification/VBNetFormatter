@@ -82,9 +82,23 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				if (content[position]?.kind !== 'other' || content[position]!.text !== ')') return source;
 				position++;
 			}
+			if (content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'andalso') {
+				// Initially accept exactly two bare Boolean literals, without unary/grouped operands.
+				if (position !== 2) return source;
+				const operator = content[position++]!;
+				const right = content[position++];
+				if (
+					operator.offset === literal.offset + literal.text.length ||
+					right?.kind !== 'word' ||
+					!['true', 'false'].includes(right.text.toLowerCase()) ||
+					right.offset === operator.offset + operator.text.length
+				)
+					return source;
+			}
 			if (position < content.length) {
+				const previous = content[position - 1]!;
 				const then = content[position++]!;
-				if (then.kind !== 'word' || then.text.toLowerCase() !== 'then' || (parentheses === 0 && then.offset === literal.offset + literal.text.length)) return source;
+				if (then.kind !== 'word' || then.text.toLowerCase() !== 'then' || (previous.kind === 'word' && then.offset === previous.offset + previous.text.length)) return source;
 			}
 			if (position !== content.length) return source;
 			if (first === 'if') ifBlocks.push({ hasElse: false });
