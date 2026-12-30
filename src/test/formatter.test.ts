@@ -2004,6 +2004,7 @@ test('Return and procedure Exit statements keep body indentation and parent tran
 
 test('Literal-Boolean multiline If blocks preserve text and restore procedure indentation', () => {
 	const omitThen = (text: string) => text.replace(/[ \t]+Then\b/gi, '');
+	const parenthesize = (text: string) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2(\t$3 )');
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2157,6 +2158,10 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			assert.equal(formatDocument(expected, options), expected);
 			assert.equal(formatDocument(omitThen(source), options), omitThen(expected));
 			assert.equal(formatDocument(omitThen(expected), options), omitThen(expected));
+			assert.equal(formatDocument(parenthesize(source), options), parenthesize(expected));
+			assert.equal(formatDocument(parenthesize(expected), options), parenthesize(expected));
+			assert.equal(formatDocument(omitThen(parenthesize(source)), options), omitThen(parenthesize(expected)));
+			assert.equal(formatDocument(omitThen(parenthesize(expected)), options), omitThen(parenthesize(expected)));
 		}
 	}
 });
@@ -2167,7 +2172,15 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True',
 		'If flag Then\nEnd If',
 		'If [True] Then\nEnd If',
-		'If (True) Then\nEnd If',
+		'If ((True)) Then\nEnd If',
+		'If (True Then\nEnd If',
+		'If () Then\nEnd If',
+		'If (True)) Then\nEnd If',
+		'If (True) Then Return\nEnd If',
+		'If (True) Return\nEnd If',
+		'If (\u2003True) Then\nEnd If',
+		'If (True\n) Then\nEnd If',
+		'If (True) Then\nElse\nElseIf(False)\nEnd If',
 		'If True Then Return',
 		'If True Then : Return',
 		'If True Return\nEnd If',
@@ -2200,7 +2213,7 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True Then\nElseIf False Then\nElseIf True Then\nElse\nElse\nEnd If',
 		'If True Then\nElseIf flag Then\nEnd If',
 		'If True Then\nElseIf [True] Then\nEnd If',
-		'If True Then\nElseIf (True) Then\nEnd If',
+		'If True Then\nElseIf (flag) Then\nEnd If',
 		'If True\nElseIf\nEnd If',
 		'If True\nElseIf True Return\nEnd If',
 		'If True\nElse\nElseIf False\nEnd If',

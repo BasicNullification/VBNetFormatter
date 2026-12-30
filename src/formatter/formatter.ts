@@ -57,18 +57,27 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			)
 				return source;
 		}
-		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 6) || content[0]!.kind !== 'word') return source;
+		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 5 && content.length !== 6) || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
-		if (second.offset === content[0]!.offset + content[0]!.text.length) return source;
+		const parenthesizedBoolean =
+			second.kind === 'other' &&
+			second.text === '(' &&
+			content[2]?.kind === 'word' &&
+			['true', 'false'].includes(content[2]!.text.toLowerCase()) &&
+			content[3]?.kind === 'other' &&
+			content[3]!.text === ')';
+		if (second.offset === content[0]!.offset + content[0]!.text.length && !((first === 'if' || first === 'elseif') && parenthesizedBoolean)) return source;
 		const isName = (second.kind === 'word' || second.kind === 'bracketedIdentifier') && second.text !== '_';
 		let level = 0;
 		if (
 			(state === 'sub' || state === 'function') &&
 			(first === 'if' || (first === 'elseif' && ifBlocks.at(-1)?.hasElse === false)) &&
-			second.kind === 'word' &&
-			['true', 'false'].includes(second.text.toLowerCase()) &&
-			(content.length === 2 || (content.length === 3 && content[2]!.kind === 'word' && content[2]!.text.toLowerCase() === 'then' && content[2]!.offset > second.offset + second.text.length))
+			((second.kind === 'word' &&
+				['true', 'false'].includes(second.text.toLowerCase()) &&
+				(content.length === 2 ||
+					(content.length === 3 && content[2]!.kind === 'word' && content[2]!.text.toLowerCase() === 'then' && content[2]!.offset > second.offset + second.text.length))) ||
+				(parenthesizedBoolean && (content.length === 4 || (content.length === 5 && content[4]!.kind === 'word' && content[4]!.text.toLowerCase() === 'then'))))
 		) {
 			if (first === 'if') ifBlocks.push({ hasElse: false });
 			level = 1 + ifBlocks.length;
