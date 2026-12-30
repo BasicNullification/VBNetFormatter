@@ -63,15 +63,21 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (first === 'if' || first === 'elseif') {
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && ifBlocks.at(-1)?.hasElse !== false)) return source;
 			let position = 1;
+			if (second.kind === 'word' && second.text.toLowerCase() === 'not') {
+				if (second.offset === content[0]!.offset + content[0]!.text.length) return source;
+				position++;
+			}
+			const operandStart = position;
 			while (content[position]?.kind === 'other' && content[position]!.text === '(') position++;
-			const parentheses = position - 1;
+			const parentheses = position - operandStart;
 			const literal = content[position++];
 			if (literal?.kind !== 'word' || !['true', 'false'].includes(literal.text.toLowerCase())) return source;
 			for (let close = 0; close < parentheses; close++) {
 				if (content[position]?.kind !== 'other' || content[position]!.text !== ')') return source;
 				position++;
 			}
-			if (parentheses === 0 && second.offset === content[0]!.offset + content[0]!.text.length) return source;
+			const prefix = content[operandStart - 1]!;
+			if (parentheses === 0 && literal.offset === prefix.offset + prefix.text.length) return source;
 			if (position < content.length) {
 				const then = content[position++]!;
 				if (then.kind !== 'word' || then.text.toLowerCase() !== 'then' || (parentheses === 0 && then.offset === literal.offset + literal.text.length)) return source;

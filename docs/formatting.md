@@ -161,12 +161,14 @@ Supported parameterless Subs and Functions may contain complete `If True Then` o
 
 Any number of balanced parenthesis pairs may enclose the Boolean literal, following the [parenthesized-expression grammar](https://learn.microsoft.com/en-us/dotnet/visual-basic/reference/language-specification/expressions#parenthesized-expressions). Forms such as `If (True) Then`, `If(False)`, `ElseIf( True )Then` and `If(((False)))Then` are accepted; parentheses, inner spacing and keyword adjacency remain unchanged. The complete condition must stay on one physical line. Each opening parenthesis must have a matching closing parenthesis around the same literal. General expressions inside parentheses remain unsupported.
 
+One leading `Not` may precede the bare or parenthesized literal, as in `If Not True Then`, `ElseIf Not(False)` or `If nOt(((True)))`. This is the bounded Boolean form of Microsoft's [Not operator](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/operators/not-operator#remarks). ASCII spaces/tabs separate adjacent words; `Not` may touch an opening parenthesis. Spelling and spacing remain exact, and the formatter does not evaluate the negation. Repeated Not, Not inside parentheses and nonliteral operands remain unsupported.
+
 An outer If, ElseIf, Else or End If line receives two editor-configured indentation levels. Each nested If adds one level to its boundaries and body; body comments and already supported procedure statements receive one level more than their containing If boundaries. Nested blocks are accepted in any branch, with Else/ElseIf order checked independently for each open block, following the structure of Microsoft's [nested If example](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/if-then-else-statement#nested-syntax-example). Subs may use bare Return or Exit Sub; Functions may use supported literal Returns or Exit Function. Blank-line whitespace, comments, literal text, casing, inline/trailing spacing, Unicode, BOM and each physical line ending remain exact. Any branch may be empty, and successive blocks are allowed. After End If, formatting returns to the enclosing branch's indentation, or the containing procedure's two-level body indentation when the outer block closes. Neither Boolean value causes the formatter to select or discard code.
 
 ```vb
 Module Example
     Function Read() As Integer
-        If True Then
+        If Not True Then
             If ((False))
                 Return 42
             Else
