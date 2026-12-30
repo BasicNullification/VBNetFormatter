@@ -14,6 +14,8 @@ async function main(): Promise<void> {
 			JSON.stringify({ 'files.autoSave': 'off', 'editor.formatOnSave': false, 'editor.detectIndentation': false, 'telemetry.telemetryLevel': 'off', 'chat.disableAIFeatures': true })
 		);
 		await runTests({
+			// Keep VS Code's bundled source/configs outside the development workspace.
+			cachePath: path.join(os.tmpdir(), 'vbnet-formatter-vscode-cache'),
 			extensionDevelopmentPath: path.resolve(__dirname, '../../..'),
 			extensionTestsPath: path.join(__dirname, 'suite.js'),
 			version: process.env.VSCODE_TEST_VERSION || 'stable',
