@@ -63,8 +63,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (first === 'if' || first === 'elseif') {
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && ifBlocks.at(-1)?.hasElse !== false)) return source;
 			let position = 1;
-			if (second.kind === 'word' && second.text.toLowerCase() === 'not') {
-				if (second.offset === content[0]!.offset + content[0]!.text.length) return source;
+			while (content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'not') {
+				const previous = content[position - 1]!;
+				if (content[position]!.offset === previous.offset + previous.text.length) return source;
 				position++;
 			}
 			const operandStart = position;
