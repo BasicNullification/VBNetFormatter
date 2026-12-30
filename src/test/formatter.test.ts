@@ -2004,7 +2004,7 @@ test('Return and procedure Exit statements keep body indentation and parent tran
 
 test('Literal-Boolean multiline If blocks preserve text and restore procedure indentation', () => {
 	const omitThen = (text: string) => text.replace(/[ \t]+Then\b/gi, '');
-	const parenthesize = (text: string) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2(\t$3 )');
+	const parenthesize = (text: string, layers = 1) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2' + '(\t'.repeat(layers) + '$3' + ' )'.repeat(layers));
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2162,6 +2162,12 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			assert.equal(formatDocument(parenthesize(expected), options), parenthesize(expected));
 			assert.equal(formatDocument(omitThen(parenthesize(source)), options), omitThen(parenthesize(expected)));
 			assert.equal(formatDocument(omitThen(parenthesize(expected)), options), omitThen(parenthesize(expected)));
+			const groupedSource = parenthesize(source, 3);
+			const groupedExpected = parenthesize(expected, 3);
+			assert.equal(formatDocument(groupedSource, options), groupedExpected);
+			assert.equal(formatDocument(groupedExpected, options), groupedExpected);
+			assert.equal(formatDocument(omitThen(groupedSource), options), omitThen(groupedExpected));
+			assert.equal(formatDocument(omitThen(groupedExpected), options), omitThen(groupedExpected));
 		}
 	}
 });
@@ -2172,7 +2178,12 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True',
 		'If flag Then\nEnd If',
 		'If [True] Then\nEnd If',
-		'If ((True)) Then\nEnd If',
+		'If ((True) Then\nEnd If',
+		'If ((True))) Then\nEnd If',
+		'If (()True) Then\nEnd If',
+		'If ((Nothing)) Then\nEnd If',
+		'If ((True)) Then Return\nEnd If',
+		'If ((True))\nElse\nElseIf((False))Then\nEnd If',
 		'If (True Then\nEnd If',
 		'If () Then\nEnd If',
 		'If (True)) Then\nEnd If',

@@ -57,31 +57,34 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			)
 				return source;
 		}
-		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 5 && content.length !== 6) || content[0]!.kind !== 'word') return source;
+		if (content.length < 2 || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
-		const parenthesizedBoolean =
-			second.kind === 'other' &&
-			second.text === '(' &&
-			content[2]?.kind === 'word' &&
-			['true', 'false'].includes(content[2]!.text.toLowerCase()) &&
-			content[3]?.kind === 'other' &&
-			content[3]!.text === ')';
-		if (second.offset === content[0]!.offset + content[0]!.text.length && !((first === 'if' || first === 'elseif') && parenthesizedBoolean)) return source;
+		if (first === 'if' || first === 'elseif') {
+			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && ifBlocks.at(-1)?.hasElse !== false)) return source;
+			let position = 1;
+			while (content[position]?.kind === 'other' && content[position]!.text === '(') position++;
+			const parentheses = position - 1;
+			const literal = content[position++];
+			if (literal?.kind !== 'word' || !['true', 'false'].includes(literal.text.toLowerCase())) return source;
+			for (let close = 0; close < parentheses; close++) {
+				if (content[position]?.kind !== 'other' || content[position]!.text !== ')') return source;
+				position++;
+			}
+			if (parentheses === 0 && second.offset === content[0]!.offset + content[0]!.text.length) return source;
+			if (position < content.length) {
+				const then = content[position++]!;
+				if (then.kind !== 'word' || then.text.toLowerCase() !== 'then' || (parentheses === 0 && then.offset === literal.offset + literal.text.length)) return source;
+			}
+			if (position !== content.length) return source;
+			if (first === 'if') ifBlocks.push({ hasElse: false });
+			parts[index] = indent.repeat(1 + ifBlocks.length) + line.replace(/^[ \t]*/, '');
+			continue;
+		}
+		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 6) || second.offset === content[0]!.offset + content[0]!.text.length) return source;
 		const isName = (second.kind === 'word' || second.kind === 'bracketedIdentifier') && second.text !== '_';
 		let level = 0;
-		if (
-			(state === 'sub' || state === 'function') &&
-			(first === 'if' || (first === 'elseif' && ifBlocks.at(-1)?.hasElse === false)) &&
-			((second.kind === 'word' &&
-				['true', 'false'].includes(second.text.toLowerCase()) &&
-				(content.length === 2 ||
-					(content.length === 3 && content[2]!.kind === 'word' && content[2]!.text.toLowerCase() === 'then' && content[2]!.offset > second.offset + second.text.length))) ||
-				(parenthesizedBoolean && (content.length === 4 || (content.length === 5 && content[4]!.kind === 'word' && content[4]!.text.toLowerCase() === 'then'))))
-		) {
-			if (first === 'if') ifBlocks.push({ hasElse: false });
-			level = 1 + ifBlocks.length;
-		} else if (ifBlocks.length > 0 && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'if') {
+		if (ifBlocks.length > 0 && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'if') {
 			ifBlocks.pop();
 			level = 2 + ifBlocks.length;
 		} else if (ifBlocks.length > 0 && first === 'end') {
