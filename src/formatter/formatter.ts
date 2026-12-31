@@ -82,20 +82,21 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				if (content[position]?.kind !== 'other' || content[position]!.text !== ')') return source;
 				position++;
 			}
-			const bareBoolean = position === 2;
+			const ungrouped = parentheses === 0;
 			while (content[position]?.kind === 'word' && ['andalso', 'orelse'].includes(content[position]!.text.toLowerCase())) {
-				// Binary conditions currently accept only bare Boolean operands.
-				if (!bareBoolean) return source;
+				// Binary conditions currently exclude parenthesized operands.
+				if (!ungrouped) return source;
 				const previous = content[position - 1]!;
 				const operator = content[position++]!;
+				if (operator.offset === previous.offset + previous.text.length) return source;
+				while (content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'not') {
+					const prefix = content[position - 1]!;
+					const negation = content[position++]!;
+					if (negation.offset === prefix.offset + prefix.text.length) return source;
+				}
+				const rightPrefix = content[position - 1]!;
 				const right = content[position++];
-				if (
-					operator.offset === previous.offset + previous.text.length ||
-					right?.kind !== 'word' ||
-					!['true', 'false'].includes(right.text.toLowerCase()) ||
-					right.offset === operator.offset + operator.text.length
-				)
-					return source;
+				if (right?.kind !== 'word' || !['true', 'false'].includes(right.text.toLowerCase()) || right.offset === rightPrefix.offset + rightPrefix.text.length) return source;
 			}
 			if (position < content.length) {
 				const previous = content[position - 1]!;
