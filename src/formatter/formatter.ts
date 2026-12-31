@@ -79,7 +79,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				} else if (token.kind === 'other' && token.text === ')') {
 					if (parentheses === 0) return source;
 					parentheses--;
-				} else if (token.kind === 'word' && ['andalso', 'orelse'].includes(token.text.toLowerCase())) {
+				} else if (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase())) {
 					expectOperand = true;
 				} else break;
 				if (previous.kind === 'word' && token.kind === 'word' && token.offset === previous.offset + previous.text.length) return source;

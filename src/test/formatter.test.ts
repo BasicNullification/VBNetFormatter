@@ -2012,7 +2012,8 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 		text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, reverse ? '$1$2$3\toReLsE\tFalse AndAlso True OrElse False' : '$1$2$3\taNdAlSo\tFalse OrElse True AndAlso False');
 	const negateOperands = (text: string) => text.replace(/\b(If|ElseIf|AndAlso|OrElse)([ \t]+)(True|False)\b/gi, '$1$2nOt\tNot\t$3');
 	const groupOperands = (text: string) => text.replace(/\b(If|ElseIf|AndAlso|OrElse|Not)([ \t]+)(True|False)\b/gi, '$1$2( nOt(($3)) )');
-	const groupExpression = (text: string) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2Not( ($3 OrElse False) AndAlso Not(True AndAlso (False OrElse True)) )');
+	const groupExpression = (text: string, conjunction = 'AndAlso') =>
+		text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2Not( ($3 OrElse False) ' + conjunction + ' Not(True AndAlso (False OrElse True)) )');
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2218,6 +2219,18 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			assert.equal(formatDocument(groupExpression(expected), options), groupExpression(expected));
 			assert.equal(formatDocument(omitThen(groupExpression(source)), options), omitThen(groupExpression(expected)));
 			assert.equal(formatDocument(omitThen(groupExpression(expected)), options), omitThen(groupExpression(expected)));
+			assert.equal(formatDocument(conjoin(source, 4, 'aNd'), options), conjoin(expected, 4, 'aNd'));
+			assert.equal(formatDocument(conjoin(expected, 4, 'aNd'), options), conjoin(expected, 4, 'aNd'));
+			assert.equal(formatDocument(omitThen(groupExpression(source, 'aNd')), options), omitThen(groupExpression(expected, 'aNd')));
+			assert.equal(formatDocument(omitThen(groupExpression(expected, 'aNd')), options), omitThen(groupExpression(expected, 'aNd')));
+			assert.equal(formatDocument(conjoin(source, 4, 'oR'), options), conjoin(expected, 4, 'oR'));
+			assert.equal(formatDocument(conjoin(expected, 4, 'oR'), options), conjoin(expected, 4, 'oR'));
+			assert.equal(formatDocument(omitThen(groupExpression(source, 'oR')), options), omitThen(groupExpression(expected, 'oR')));
+			assert.equal(formatDocument(omitThen(groupExpression(expected, 'oR')), options), omitThen(groupExpression(expected, 'oR')));
+			assert.equal(formatDocument(conjoin(source, 4, 'xOr'), options), conjoin(expected, 4, 'xOr'));
+			assert.equal(formatDocument(conjoin(expected, 4, 'xOr'), options), conjoin(expected, 4, 'xOr'));
+			assert.equal(formatDocument(omitThen(groupExpression(source, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
+			assert.equal(formatDocument(omitThen(groupExpression(expected, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
 		}
 	}
 });
@@ -2263,7 +2276,22 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If (True OrElse False)(True) Then\nEnd If',
 		'If (True AndAlso (False OrElse)) Then\nEnd If',
 		'If Not (True OrElse flag) Then\nEnd If',
-		'If (True And False) Then\nEnd If',
+		'If (True = False) Then\nEnd If',
+		'If True Xor Then\nEnd If',
+		'If True Xor 1 Then\nEnd If',
+		'If 1 Xor 2 Then\nEnd If',
+		'If True XorFalse Then\nEnd If',
+		'If True Xor\u2003False Then\nEnd If',
+		'If True Or Then\nEnd If',
+		'If True Or 1 Then\nEnd If',
+		'If 1 Or 2 Then\nEnd If',
+		'If True OrFalse Then\nEnd If',
+		'If True Or\u2003False Then\nEnd If',
+		'If True And Then\nEnd If',
+		'If True And 1 Then\nEnd If',
+		'If 1 And 2 Then\nEnd If',
+		'If True AndFalse Then\nEnd If',
+		'If True And\u2003False Then\nEnd If',
 		'If True OrElse (False) AndAlso Not(\u2003True) Then\nEnd If',
 		'If True\nElse\nElseIf True AndAlso False Then\nEnd If',
 		'If Not Not Then\nEnd If',
