@@ -83,9 +83,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				position++;
 			}
 			const bareBoolean = position === 2;
-			while (content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'andalso') {
+			const chainOperator = content[position]?.text.toLowerCase();
+			while (content[position]?.kind === 'word' && ['andalso', 'orelse'].includes(content[position]!.text.toLowerCase())) {
 				// Binary conditions currently accept only bare Boolean operands.
-				if (!bareBoolean) return source;
+				if (!bareBoolean || content[position]!.text.toLowerCase() !== chainOperator) return source;
 				const previous = content[position - 1]!;
 				const operator = content[position++]!;
 				const right = content[position++];
