@@ -2008,6 +2008,8 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 	const parenthesize = (text: string, layers = 1) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2' + '(\t'.repeat(layers) + '$3' + ' )'.repeat(layers));
 	const negateInside = (text: string, mixed = false) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, mixed ? '$1$2Not(nOt\t( Not Not($3)))' : '$1$2(nOt\t$3)');
 	const conjoin = (text: string, operands = 2, operator = 'aNdAlSo') => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2$3' + ('\t' + operator + '\tFalse').repeat(operands - 1));
+	const mix = (text: string, reverse = false) =>
+		text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, reverse ? '$1$2$3\toReLsE\tFalse AndAlso True OrElse False' : '$1$2$3\taNdAlSo\tFalse OrElse True AndAlso False');
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2195,6 +2197,10 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			assert.equal(formatDocument(conjoin(expected, 2, 'oReLsE'), options), conjoin(expected, 2, 'oReLsE'));
 			assert.equal(formatDocument(omitThen(conjoin(source, 4, 'oReLsE')), options), omitThen(conjoin(expected, 4, 'oReLsE')));
 			assert.equal(formatDocument(omitThen(conjoin(expected, 4, 'oReLsE')), options), omitThen(conjoin(expected, 4, 'oReLsE')));
+			assert.equal(formatDocument(mix(source), options), mix(expected));
+			assert.equal(formatDocument(mix(expected), options), mix(expected));
+			assert.equal(formatDocument(omitThen(mix(source, true)), options), omitThen(mix(expected, true)));
+			assert.equal(formatDocument(omitThen(mix(expected, true)), options), omitThen(mix(expected, true)));
 		}
 	}
 });
@@ -2218,8 +2224,11 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True AndAlso False AndAlso(True) Then\nEnd If',
 		'If True AndAlso False AndAlso Not True Then\nEnd If',
 		'If True AndAlso False AndAlso\u2003True Then\nEnd If',
-		'If True AndAlso False OrElse True Then\nEnd If',
-		'If True OrElse False AndAlso True Then\nEnd If',
+		'If True AndAlso False OrElse Then\nEnd If',
+		'If True OrElse False AndAlso flag Then\nEnd If',
+		'If True AndAlso False OrElse (True) Then\nEnd If',
+		'If True OrElse False AndAlso Not True Then\nEnd If',
+		'If True AndAlso False OrElseTrue Then\nEnd If',
 		'If True OrElse Then\nEnd If',
 		'If True OrElse False OrElse flag Then\nEnd If',
 		'If True OrElseFalse Then\nEnd If',
