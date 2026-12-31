@@ -63,40 +63,32 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (first === 'if' || first === 'elseif') {
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && ifBlocks.at(-1)?.hasElse !== false)) return source;
 			let position = 1;
-			let parentheses = 0;
-			while (position < content.length) {
-				const token = content[position]!;
-				if (token.kind === 'other' && token.text === '(') {
-					parentheses++;
-				} else if (token.kind === 'word' && token.text.toLowerCase() === 'not') {
-					const previous = content[position - 1]!;
-					if (previous.kind === 'word' && token.offset === previous.offset + previous.text.length) return source;
-				} else break;
-				position++;
-			}
-			const prefix = content[position - 1]!;
-			const literal = content[position++];
-			if (literal?.kind !== 'word' || !['true', 'false'].includes(literal.text.toLowerCase())) return source;
-			if (prefix.kind === 'word' && literal.offset === prefix.offset + prefix.text.length) return source;
-			for (let close = 0; close < parentheses; close++) {
-				if (content[position]?.kind !== 'other' || content[position]!.text !== ')') return source;
-				position++;
-			}
-			const ungrouped = parentheses === 0;
-			while (content[position]?.kind === 'word' && ['andalso', 'orelse'].includes(content[position]!.text.toLowerCase())) {
-				// Binary conditions currently exclude parenthesized operands.
-				if (!ungrouped) return source;
-				const previous = content[position - 1]!;
-				const operator = content[position++]!;
-				if (operator.offset === previous.offset + previous.text.length) return source;
-				while (content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'not') {
-					const prefix = content[position - 1]!;
-					const negation = content[position++]!;
-					if (negation.offset === prefix.offset + prefix.text.length) return source;
+			while (true) {
+				let parentheses = 0;
+				while (position < content.length) {
+					const token = content[position]!;
+					if (token.kind === 'other' && token.text === '(') {
+						parentheses++;
+					} else if (token.kind === 'word' && token.text.toLowerCase() === 'not') {
+						const previous = content[position - 1]!;
+						if (previous.kind === 'word' && token.offset === previous.offset + previous.text.length) return source;
+					} else break;
+					position++;
 				}
-				const rightPrefix = content[position - 1]!;
-				const right = content[position++];
-				if (right?.kind !== 'word' || !['true', 'false'].includes(right.text.toLowerCase()) || right.offset === rightPrefix.offset + rightPrefix.text.length) return source;
+				const prefix = content[position - 1]!;
+				const literal = content[position++];
+				if (literal?.kind !== 'word' || !['true', 'false'].includes(literal.text.toLowerCase())) return source;
+				if (prefix.kind === 'word' && literal.offset === prefix.offset + prefix.text.length) return source;
+				// Close this single-literal operand before considering a binary operator.
+				for (let close = 0; close < parentheses; close++) {
+					if (content[position]?.kind !== 'other' || content[position]!.text !== ')') return source;
+					position++;
+				}
+				const operator = content[position];
+				if (operator?.kind !== 'word' || !['andalso', 'orelse'].includes(operator.text.toLowerCase())) break;
+				const previous = content[position - 1]!;
+				if (previous.kind === 'word' && operator.offset === previous.offset + previous.text.length) return source;
+				position++;
 			}
 			if (position < content.length) {
 				const previous = content[position - 1]!;
