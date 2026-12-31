@@ -63,33 +63,29 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (first === 'if' || first === 'elseif') {
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && ifBlocks.at(-1)?.hasElse !== false)) return source;
 			let position = 1;
-			while (true) {
-				let parentheses = 0;
-				while (position < content.length) {
-					const token = content[position]!;
+			let parentheses = 0;
+			let expectOperand = true;
+			while (position < content.length) {
+				const token = content[position]!;
+				const previous = content[position - 1]!;
+				if (expectOperand) {
 					if (token.kind === 'other' && token.text === '(') {
 						parentheses++;
 					} else if (token.kind === 'word' && token.text.toLowerCase() === 'not') {
-						const previous = content[position - 1]!;
-						if (previous.kind === 'word' && token.offset === previous.offset + previous.text.length) return source;
-					} else break;
-					position++;
-				}
-				const prefix = content[position - 1]!;
-				const literal = content[position++];
-				if (literal?.kind !== 'word' || !['true', 'false'].includes(literal.text.toLowerCase())) return source;
-				if (prefix.kind === 'word' && literal.offset === prefix.offset + prefix.text.length) return source;
-				// Close this single-literal operand before considering a binary operator.
-				for (let close = 0; close < parentheses; close++) {
-					if (content[position]?.kind !== 'other' || content[position]!.text !== ')') return source;
-					position++;
-				}
-				const operator = content[position];
-				if (operator?.kind !== 'word' || !['andalso', 'orelse'].includes(operator.text.toLowerCase())) break;
-				const previous = content[position - 1]!;
-				if (previous.kind === 'word' && operator.offset === previous.offset + previous.text.length) return source;
+						// A unary Not still requires its operand.
+					} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
+						expectOperand = false;
+					} else return source;
+				} else if (token.kind === 'other' && token.text === ')') {
+					if (parentheses === 0) return source;
+					parentheses--;
+				} else if (token.kind === 'word' && ['andalso', 'orelse'].includes(token.text.toLowerCase())) {
+					expectOperand = true;
+				} else break;
+				if (previous.kind === 'word' && token.kind === 'word' && token.offset === previous.offset + previous.text.length) return source;
 				position++;
 			}
+			if (expectOperand || parentheses !== 0) return source;
 			if (position < content.length) {
 				const previous = content[position - 1]!;
 				const then = content[position++]!;

@@ -2012,6 +2012,7 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 		text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, reverse ? '$1$2$3\toReLsE\tFalse AndAlso True OrElse False' : '$1$2$3\taNdAlSo\tFalse OrElse True AndAlso False');
 	const negateOperands = (text: string) => text.replace(/\b(If|ElseIf|AndAlso|OrElse)([ \t]+)(True|False)\b/gi, '$1$2nOt\tNot\t$3');
 	const groupOperands = (text: string) => text.replace(/\b(If|ElseIf|AndAlso|OrElse|Not)([ \t]+)(True|False)\b/gi, '$1$2( nOt(($3)) )');
+	const groupExpression = (text: string) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2Not( ($3 OrElse False) AndAlso Not(True AndAlso (False OrElse True)) )');
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2213,6 +2214,10 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			const groupedChainExpected = omitThen(groupOperands(negateOperands(conjoin(expected, 4))));
 			assert.equal(formatDocument(groupedChainSource, options), groupedChainExpected);
 			assert.equal(formatDocument(groupedChainExpected, options), groupedChainExpected);
+			assert.equal(formatDocument(groupExpression(source), options), groupExpression(expected));
+			assert.equal(formatDocument(groupExpression(expected), options), groupExpression(expected));
+			assert.equal(formatDocument(omitThen(groupExpression(source)), options), omitThen(groupExpression(expected)));
+			assert.equal(formatDocument(omitThen(groupExpression(expected)), options), omitThen(groupExpression(expected)));
 		}
 	}
 });
@@ -2252,9 +2257,13 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If (True) AndAlso () Then\nEnd If',
 		'If True AndAlso Not FalseThen\nEnd If',
 		'If True AndAlso Not\u2003False Then\nEnd If',
-		'If True OrElse Not Not(False OrElse True) Then\nEnd If',
+		'If True OrElse Not Not(False OrElse True Then\nEnd If',
 		'If True AndAlso (False\n) Then\nEnd If',
-		'If (True AndAlso False) Then\nEnd If',
+		'If (True AndAlso) Then\nEnd If',
+		'If (True OrElse False)(True) Then\nEnd If',
+		'If (True AndAlso (False OrElse)) Then\nEnd If',
+		'If Not (True OrElse flag) Then\nEnd If',
+		'If (True And False) Then\nEnd If',
 		'If True OrElse (False) AndAlso Not(\u2003True) Then\nEnd If',
 		'If True\nElse\nElseIf True AndAlso False Then\nEnd If',
 		'If Not Not Then\nEnd If',
@@ -2266,7 +2275,7 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If (NotTrue) Then\nEnd If',
 		'If (Not\u2003True) Then\nEnd If',
 		'If Not(Not(flag)) Then\nEnd If',
-		'If (Not True AndAlso False) Then\nEnd If',
+		'If (Not True AndAlso False Then)\nEnd If',
 		'If (True) Not Then\nEnd If',
 		'If Not Then\nEnd If',
 		'If Not flag Then\nEnd If',
