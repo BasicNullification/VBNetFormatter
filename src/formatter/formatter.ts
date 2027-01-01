@@ -70,22 +70,23 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const next = content[position + 1];
 				return next?.kind === 'other' && next.offset === token.offset + token.text.length && (next.text === '=' || (token.text === '<' && next.text === '>')) ? 2 : 1;
 			};
-			// Index grouped numeric operands once, avoiding rescans of nested Boolean groups.
-			const numericEnds = new Array<number>(content.length).fill(0);
+			// Index grouped literals once, preserving their category and avoiding nested rescans.
+			const literalOperands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' } | undefined)[] = new Array(content.length);
 			for (let start = content.length - 1; start > 0; start--) {
 				const token = content[start]!;
-				if (token.kind === 'number') {
-					numericEnds[start] = start + 1;
+				if (token.kind === 'number' || token.kind === 'character' || token.kind === 'date' || (token.kind === 'string' && /^"(?:[^"\u201C\u201D]|"")*"$/.test(token.text))) {
+					literalOperands[start] = { end: start + 1, kind: token.kind };
 				} else if (token.kind === 'other') {
-					const end = numericEnds[start + 1] ?? 0;
-					if (token.text === '(' && end > 0 && content[end]?.kind === 'other' && content[end]!.text === ')') {
-						numericEnds[start] = end + 1;
-					} else if (['+', '-'].includes(token.text) && (content[start + 1]?.kind === 'number' || content[start + 1]?.text === '(')) {
-						numericEnds[start] = end;
+					const inner = literalOperands[start + 1];
+					if (!inner) continue;
+					if (token.text === '(' && content[inner.end]?.kind === 'other' && content[inner.end]!.text === ')') {
+						literalOperands[start] = { end: inner.end + 1, kind: inner.kind };
+					} else if (['+', '-'].includes(token.text) && inner.kind === 'number' && (content[start + 1]?.kind === 'number' || content[start + 1]?.text === '(')) {
+						literalOperands[start] = inner;
 					}
 				}
 			}
-			const groups = [{ hasComparison: false, hasNumeric: false }];
+			const groups = [{ hasComparison: false, hasLiteralComparison: false }];
 			let position = 1;
 			let expectOperand = true;
 			while (position < content.length) {
@@ -93,13 +94,15 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const previous = content[position - 1]!;
 				const group = groups.at(-1)!;
 				if (expectOperand) {
-					if (numericEnds[position]) {
+					const literal = literalOperands[position];
+					if (literal) {
 						if (group.hasComparison) return source;
 						let end = position;
-						// Read one complete numeric comparison as a Boolean operand.
+						// Read one complete same-category literal comparison as a Boolean operand.
 						for (let operand = 0; operand < 2; operand++) {
-							end = numericEnds[end] ?? 0;
-							if (end === 0) return source;
+							const value = literalOperands[end];
+							if (!value || value.kind !== literal.kind) return source;
+							end = value.end;
 							if (operand === 0) {
 								const length = comparisonLength(end);
 								if (length === 0) return source;
@@ -107,10 +110,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 							}
 						}
 						position = end - 1;
-						group.hasNumeric = true;
+						group.hasLiteralComparison = true;
 						expectOperand = false;
 					} else if (token.kind === 'other' && token.text === '(') {
-						groups.push({ hasComparison: false, hasNumeric: false });
+						groups.push({ hasComparison: false, hasLiteralComparison: false });
 					} else if (token.kind === 'word' && token.text.toLowerCase() === 'not') {
 						// A unary Not still requires its operand.
 					} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
@@ -122,13 +125,13 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				} else {
 					const length = comparisonLength(position);
 					if (length > 0) {
-						// Do not reinterpret an ungrouped numeric comparison as a relational operand.
-						if (group.hasNumeric) return source;
+						// Do not reinterpret an ungrouped literal comparison as a relational operand.
+						if (group.hasLiteralComparison) return source;
 						group.hasComparison = true;
 						position += length - 1;
 					} else if (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase())) {
 						group.hasComparison = false;
-						group.hasNumeric = false;
+						group.hasLiteralComparison = false;
 					} else break;
 					expectOperand = true;
 				}

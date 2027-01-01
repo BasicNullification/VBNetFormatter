@@ -2014,7 +2014,7 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 	const groupOperands = (text: string) => text.replace(/\b(If|ElseIf|AndAlso|OrElse|Not)([ \t]+)(True|False)\b/gi, '$1$2( nOt(($3)) )');
 	const groupExpression = (text: string, conjunction = 'AndAlso') =>
 		text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2Not( ($3 OrElse False) ' + conjunction + ' Not(True AndAlso (False OrElse True)) )');
-	const numericComparison = (text: string, expression: string) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2' + expression);
+	const literalComparison = (text: string, expression: string) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2' + expression);
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2244,12 +2244,15 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				'(1 < 2) = True AndAlso (False = (Not Not(7 >= +8)))',
 				'(1) < (+2)',
 				'Not(-(1.25e-2F) >= ((+ .5))) OrElse True',
-				'((-(1))) <= -(-2) AndAlso (False Xor ((&H_FFus))<>+((&B_1_0)))'
+				'((-(1))) <= -(-2) AndAlso (False Xor ((&H_FFus))<>+((&B_1_0)))',
+				'("café ""😀""") = ("then")',
+				'Not(("a"c) < ("b"C)) OrElse (#1/2/2026# >= #1/1/2026# And "x" <> "y")',
+				'Not Not((""""c) > ("x"c)) AndAlso (#12:30 PM# <= (#1:00 PM#)) Xor (1 < 2)'
 			]) {
-				assert.equal(formatDocument(numericComparison(source, expression), options), numericComparison(expected, expression));
-				assert.equal(formatDocument(numericComparison(expected, expression), options), numericComparison(expected, expression));
-				assert.equal(formatDocument(omitThen(numericComparison(source, expression)), options), omitThen(numericComparison(expected, expression)));
-				assert.equal(formatDocument(omitThen(numericComparison(expected, expression)), options), omitThen(numericComparison(expected, expression)));
+				assert.equal(formatDocument(literalComparison(source, expression), options), literalComparison(expected, expression));
+				assert.equal(formatDocument(literalComparison(expected, expression), options), literalComparison(expected, expression));
+				assert.equal(formatDocument(omitThen(literalComparison(source, expression)), options), omitThen(literalComparison(expected, expression)));
+				assert.equal(formatDocument(omitThen(literalComparison(expected, expression)), options), omitThen(literalComparison(expected, expression)));
 			}
 			for (const comparison of ['=', '<>', '<', '<=', '>', '>=']) {
 				assert.equal(formatDocument(conjoin(source, 2, comparison), options), conjoin(expected, 2, comparison));
@@ -2349,6 +2352,22 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If Not 1 = Then\nEnd If',
 		'If 1 = True Then\nEnd If',
 		'If 1 = "2" Then\nEnd If',
+		'If "a" = "a"c Then\nEnd If',
+		'If #1/1/2026# = "a"c Then\nEnd If',
+		'If "a" = 1 Then\nEnd If',
+		'If "a" Then\nEnd If',
+		'If "a" = Then\nEnd If',
+		'If "a" = "unfinished Then\nEnd If',
+		'If “a” = “b” Then\nEnd If',
+		'If +("a") = "b" Then\nEnd If',
+		'If -(#1/1/2026#) = #1/2/2026# Then\nEnd If',
+		'If "a" & "b" = "ab" Then\nEnd If',
+		'If "a" = Nothing Then\nEnd If',
+		'If "a" = "b" = True Then\nEnd If',
+		'If True = "a" = "b" Then\nEnd If',
+		'If Not("a" = "b" OrElse (#1/1/2026# >)) Then\nEnd If',
+		'If ("a") = ("b") Then Return\nEnd If',
+		'If "a" =\u2003"b" Then\nEnd If',
 		'If 1 =\u20032 Then\nEnd If',
 		'If True > flag Then\nEnd If',
 		'If True >=\u2003False Then\nEnd If',
