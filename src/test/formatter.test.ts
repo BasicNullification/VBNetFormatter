@@ -2232,7 +2232,17 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			assert.equal(formatDocument(conjoin(expected, 4, 'xOr'), options), conjoin(expected, 4, 'xOr'));
 			assert.equal(formatDocument(omitThen(groupExpression(source, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
 			assert.equal(formatDocument(omitThen(groupExpression(expected, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
-			for (const expression of ['1 = 2', '-1<>+\t2', '.25 < 1.25e-2', '&H_FFus <= &B_1_0', '+ 2_000I > -1', '&O_7 >= +.5F']) {
+			for (const expression of [
+				'1 = 2',
+				'-1<>+\t2',
+				'.25 < 1.25e-2',
+				'&H_FFus <= &B_1_0',
+				'+ 2_000I > -1',
+				'&O_7 >= +.5F',
+				'Not(1 = -2) AndAlso True OrElse Not Not(-.5F<>+ .25)',
+				'(1 < 2 And 3 <= +4) Or (False Xor Not(5 > -6))',
+				'(1 < 2) = True AndAlso (False = (Not Not(7 >= +8)))'
+			]) {
 				assert.equal(formatDocument(numericComparison(source, expression), options), numericComparison(expected, expression));
 				assert.equal(formatDocument(numericComparison(expected, expression), options), numericComparison(expected, expression));
 				assert.equal(formatDocument(omitThen(numericComparison(source, expression)), options), omitThen(numericComparison(expected, expression)));
@@ -2306,10 +2316,21 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If 1 = 2.3.4 Then\nEnd If',
 		'If 1 = 2e Then\nEnd If',
 		'If 1 = 2__0 Then\nEnd If',
-		'If 1 = 2 AndAlso True Then\nEnd If',
+		'If 1 = 2 AndAlso Then\nEnd If',
 		'If 1 < 2 < 3 Then\nEnd If',
-		'If (1 < 2) Then\nEnd If',
-		'If Not 1 = 2 Then\nEnd If',
+		'If 1 < 2 = True Then\nEnd If',
+		'If True = 1 < 2 Then\nEnd If',
+		'If (True = 1 < 2) Then\nEnd If',
+		'If 1 < 2 AndAlso (False = 3 < 4) Then\nEnd If',
+		'If (1) < 2 Then\nEnd If',
+		'If Not (1) Then\nEnd If',
+		'If 1 < 2AndAlso True Then\nEnd If',
+		'If (1 < 2)(3 < 4) Then\nEnd If',
+		'If Not(1 < 2 OrElse (3 >=)) Then\nEnd If',
+		'If True AndAlso -1 Then\nEnd If',
+		'If True OrElse Not(3 < flag) Then\nEnd If',
+		'If (1 < 2 Then\nEnd If',
+		'If Not 1 = Then\nEnd If',
 		'If 1 = True Then\nEnd If',
 		'If 1 = "2" Then\nEnd If',
 		'If 1 =\u20032 Then\nEnd If',
