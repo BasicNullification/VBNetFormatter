@@ -1,6 +1,22 @@
 import { defaultOptions, type FormatterOptions } from './options';
 import { tokenize } from './lexer';
 
+// Reserved and contextual keywords require brackets in the bounded name-condition subset.
+const conditionKeywords = new Set(
+	`AddHandler AddressOf Alias And AndAlso As Boolean ByRef Byte ByVal Call Case Catch CBool CByte CChar CDate CDbl CDec Char
+CInt Class CLng CObj Const Continue CSByte CShort CSng CStr CType CUInt CULng CUShort Date Decimal Declare Default Delegate Dim
+DirectCast Do Double Each Else ElseIf End EndIf Enum Erase Error Event Exit False Finally For Friend Function Get GetType GetXmlNamespace
+Global GoSub GoTo Handles If Implements Imports In Inherits Integer Interface Is IsNot Let Lib Like Long Loop Me Mod Module
+MustInherit MustOverride MyBase MyClass NameOf Namespace Narrowing New Next Not Nothing NotInheritable NotOverridable Object Of On
+Operator Option Optional Or OrElse Out Overloads Overridable Overrides ParamArray Partial Private Property Protected Public RaiseEvent
+ReadOnly ReDim REM RemoveHandler Resume Return SByte Select Set Shadows Shared Short Single Static Step Stop String Structure Sub SyncLock
+Then Throw To True Try TryCast TypeOf UInteger ULong UShort Using Variant Wend When While Widening With WithEvents WriteOnly Xor
+Aggregate Ansi Assembly Async Auto Await Binary By Compare Custom Distinct Equals Explicit From Group Into IsFalse IsTrue Iterator
+Join Key Mid Off Order Preserve Skip Strict Take Text Unicode Until Where Yield`
+		.toLowerCase()
+		.split(/\s+/)
+);
+
 // Accept a whole bounded document before applying any leading-whitespace edits.
 // In particular, lexical fallback inside XML is not a safe formatting boundary.
 export function formatDocument(source: string, options: FormatterOptions = defaultOptions): string {
@@ -86,7 +102,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					}
 				}
 			}
-			const groups = [{ hasComparison: false, hasLiteralComparison: false }];
+			const groups = [{ hasComparison: false, hasLiteralComparison: false, hasIdentifier: false, containsIdentifier: false }];
 			let position = 1;
 			let expectOperand = true;
 			while (position < content.length) {
@@ -113,25 +129,37 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 						group.hasLiteralComparison = true;
 						expectOperand = false;
 					} else if (token.kind === 'other' && token.text === '(') {
-						groups.push({ hasComparison: false, hasLiteralComparison: false });
+						groups.push({ hasComparison: false, hasLiteralComparison: false, hasIdentifier: false, containsIdentifier: false });
 					} else if (token.kind === 'word' && token.text.toLowerCase() === 'not') {
 						// A unary Not still requires its operand.
 					} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
 						expectOperand = false;
+					} else if (token.kind === 'bracketedIdentifier' || (token.kind === 'word' && !conditionKeywords.has(token.text.toLowerCase()) && !/^\p{Pc}$/u.test(token.text))) {
+						if (group.hasComparison) return source;
+						group.hasIdentifier = true;
+						group.containsIdentifier = true;
+						expectOperand = false;
 					} else return source;
 				} else if (token.kind === 'other' && token.text === ')') {
 					if (groups.length === 1) return source;
-					groups.pop();
+					const closed = groups.pop()!;
+					if (closed.containsIdentifier) {
+						const parent = groups.at(-1)!;
+						if (parent.hasComparison) return source;
+						parent.hasIdentifier = true;
+						parent.containsIdentifier = true;
+					}
 				} else {
 					const length = comparisonLength(position);
 					if (length > 0) {
 						// Do not reinterpret an ungrouped literal comparison as a relational operand.
-						if (group.hasLiteralComparison) return source;
+						if (group.hasLiteralComparison || group.hasIdentifier) return source;
 						group.hasComparison = true;
 						position += length - 1;
 					} else if (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase())) {
 						group.hasComparison = false;
 						group.hasLiteralComparison = false;
+						group.hasIdentifier = false;
 					} else break;
 					expectOperand = true;
 				}
