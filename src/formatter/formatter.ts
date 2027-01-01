@@ -95,7 +95,12 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
 					operands[start] = { end: start + 1, kind: 'boolean' };
 				} else if (token.kind === 'bracketedIdentifier' || (token.kind === 'word' && !conditionKeywords.has(token.text.toLowerCase()) && !/^\p{Pc}$/u.test(token.text))) {
-					operands[start] = { end: start + 1, kind: 'identifier' };
+					const dot = content[start + 1];
+					const member = content[start + 2];
+					const suffix = operands[start + 2];
+					const memberEnd =
+						dot?.kind === 'other' && dot.text === '.' && (member?.kind === 'word' || member?.kind === 'bracketedIdentifier') && suffix?.kind === 'identifier' ? suffix.end : start + 1;
+					operands[start] = { end: memberEnd, kind: 'identifier' };
 				} else if (token.kind === 'other') {
 					const inner = operands[start + 1];
 					if (!inner) continue;
@@ -146,8 +151,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 						// A unary Not still requires its operand.
 					} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
 						expectOperand = false;
-					} else if (token.kind === 'bracketedIdentifier' || (token.kind === 'word' && !conditionKeywords.has(token.text.toLowerCase()) && !/^\p{Pc}$/u.test(token.text))) {
+					} else if (left?.kind === 'identifier') {
 						if (group.hasComparison) return source;
+						position = left.end - 1;
 						group.hasIdentifier = true;
 						group.containsIdentifier = true;
 						expectOperand = false;
