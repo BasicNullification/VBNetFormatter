@@ -90,8 +90,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			const operands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' | 'boolean' | 'identifier' | 'nothing' } | undefined)[] = new Array(content.length);
 			// A keyword is a name after a dot, independently of its standalone operand meaning.
 			const memberEnds: (number | undefined)[] = new Array(content.length);
-			// Each suffix is a nonempty positional list ending at its closing parenthesis.
+			// Index list suffixes; named suffixes cannot contain positional or omitted arguments.
 			const argumentEnds: (number | undefined)[] = new Array(content.length);
+			const namedArgumentEnds: (number | undefined)[] = new Array(content.length);
 			const parent = state === 'sub' ? subParent : functionParent;
 			for (let start = content.length - 1; start > 0; start--) {
 				const token = content[start]!;
@@ -105,31 +106,39 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					(memberEnds[start] ?? 0) > start + 1 && (word === 'global' || (word === 'me' && parent !== 'module') || (['mybase', 'myclass'].includes(word) && ['class'].includes(parent)));
 				if (token.kind === 'number' || token.kind === 'character' || token.kind === 'date' || (token.kind === 'string' && /^"(?:[^"\u201C\u201D]|"")*"$/.test(token.text))) {
 					operands[start] = { end: start + 1, kind: token.kind };
-				} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
+				} else if (token.kind === 'word' && ['true', 'false'].includes(word)) {
 					operands[start] = { end: start + 1, kind: 'boolean' };
 				} else if (token.kind === 'word' && word === 'nothing') {
 					operands[start] = { end: start + 1, kind: 'nothing' };
 				} else if (isName && (token.kind === 'bracketedIdentifier' || !conditionKeywords.has(word) || qualifiedReceiver)) {
 					let end = memberEnds[start]!;
 					if (content[end]?.kind === 'other' && content[end]!.text === '(') {
-						if (content[end + 1]?.kind === 'other' && content[end + 1]!.text === ')') end += 2;
-						else end = argumentEnds[end + 1] ?? end;
+						end = argumentEnds[end + 1] ?? end;
 					}
 					operands[start] = { end, kind: 'identifier' };
 				} else if (token.kind === 'other') {
 					const inner = operands[start + 1];
-					if (!inner) continue;
-					if (token.text === '(' && content[inner.end]?.kind === 'other' && content[inner.end]!.text === ')') {
+					if (inner && token.text === '(' && content[inner.end]?.kind === 'other' && content[inner.end]!.text === ')') {
 						operands[start] = { end: inner.end + 1, kind: inner.kind };
-					} else if (['+', '-'].includes(token.text) && inner.kind === 'number' && (content[start + 1]?.kind === 'number' || content[start + 1]?.text === '(')) {
+					} else if (inner && ['+', '-'].includes(token.text) && inner.kind === 'number' && (content[start + 1]?.kind === 'number' || content[start + 1]?.text === '(')) {
 						operands[start] = inner;
 					}
 				}
-				const value = operands[start];
-				const separator = value ? content[value.end] : undefined;
-				if (value && separator?.kind === 'other') {
-					if (separator.text === ')') argumentEnds[start] = value.end + 1;
-					else if (separator.text === ',') argumentEnds[start] = argumentEnds[value.end + 1];
+				if (token.kind === 'other' && token.text === ')') {
+					argumentEnds[start] = start + 1;
+				} else if (token.kind === 'other' && token.text === ',') {
+					argumentEnds[start] = argumentEnds[start + 1];
+				} else {
+					const colon = content[start + 1];
+					const equals = content[start + 2];
+					const named = isName && colon?.kind === 'other' && colon.text === ':' && equals?.kind === 'other' && equals.text === '=' && equals.offset === colon.offset + 1;
+					const value = operands[start + (named ? 3 : 0)];
+					const separator = value ? content[value.end] : undefined;
+					if (value && separator?.kind === 'other') {
+						const end = separator.text === ')' ? value.end + 1 : separator.text === ',' ? (named ? namedArgumentEnds : argumentEnds)[value.end + 1] : undefined;
+						argumentEnds[start] = end;
+						if (named) namedArgumentEnds[start] = end;
+					}
 				}
 			}
 			const groups = [{ hasComparison: false, hasAtomicComparison: false, hasIdentifier: false, containsIdentifier: false }];
