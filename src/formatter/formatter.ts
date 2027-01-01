@@ -90,6 +90,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			const operands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' | 'boolean' | 'identifier' | 'nothing' } | undefined)[] = new Array(content.length);
 			// A keyword is a name after a dot, independently of its standalone operand meaning.
 			const memberEnds: (number | undefined)[] = new Array(content.length);
+			// Each suffix is a nonempty positional list ending at its closing parenthesis.
+			const argumentEnds: (number | undefined)[] = new Array(content.length);
 			const parent = state === 'sub' ? subParent : functionParent;
 			for (let start = content.length - 1; start > 0; start--) {
 				const token = content[start]!;
@@ -109,7 +111,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					operands[start] = { end: start + 1, kind: 'nothing' };
 				} else if (isName && (token.kind === 'bracketedIdentifier' || !conditionKeywords.has(word) || qualifiedReceiver)) {
 					let end = memberEnds[start]!;
-					if (content[end]?.kind === 'other' && content[end]!.text === '(' && content[end + 1]?.kind === 'other' && content[end + 1]!.text === ')') end += 2;
+					if (content[end]?.kind === 'other' && content[end]!.text === '(') {
+						if (content[end + 1]?.kind === 'other' && content[end + 1]!.text === ')') end += 2;
+						else end = argumentEnds[end + 1] ?? end;
+					}
 					operands[start] = { end, kind: 'identifier' };
 				} else if (token.kind === 'other') {
 					const inner = operands[start + 1];
@@ -119,6 +124,12 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					} else if (['+', '-'].includes(token.text) && inner.kind === 'number' && (content[start + 1]?.kind === 'number' || content[start + 1]?.text === '(')) {
 						operands[start] = inner;
 					}
+				}
+				const value = operands[start];
+				const separator = value ? content[value.end] : undefined;
+				if (value && separator?.kind === 'other') {
+					if (separator.text === ')') argumentEnds[start] = value.end + 1;
+					else if (separator.text === ',') argumentEnds[start] = argumentEnds[value.end + 1];
 				}
 			}
 			const groups = [{ hasComparison: false, hasAtomicComparison: false, hasIdentifier: false, containsIdentifier: false }];
