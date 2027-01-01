@@ -70,6 +70,21 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const next = content[position + 1];
 				return next?.kind === 'other' && next.offset === token.offset + token.text.length && (next.text === '=' || (token.text === '<' && next.text === '>')) ? 2 : 1;
 			};
+			// Index grouped numeric operands once, avoiding rescans of nested Boolean groups.
+			const numericEnds = new Array<number>(content.length).fill(0);
+			for (let start = content.length - 1; start > 0; start--) {
+				const token = content[start]!;
+				if (token.kind === 'number') {
+					numericEnds[start] = start + 1;
+				} else if (token.kind === 'other') {
+					const end = numericEnds[start + 1] ?? 0;
+					if (token.text === '(' && end > 0 && content[end]?.kind === 'other' && content[end]!.text === ')') {
+						numericEnds[start] = end + 1;
+					} else if (['+', '-'].includes(token.text) && (content[start + 1]?.kind === 'number' || content[start + 1]?.text === '(')) {
+						numericEnds[start] = end;
+					}
+				}
+			}
 			const groups = [{ hasComparison: false, hasNumeric: false }];
 			let position = 1;
 			let expectOperand = true;
@@ -78,13 +93,13 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const previous = content[position - 1]!;
 				const group = groups.at(-1)!;
 				if (expectOperand) {
-					if (token.kind === 'number' || (token.kind === 'other' && ['+', '-'].includes(token.text))) {
+					if (numericEnds[position]) {
 						if (group.hasComparison) return source;
 						let end = position;
 						// Read one complete numeric comparison as a Boolean operand.
 						for (let operand = 0; operand < 2; operand++) {
-							if (content[end]?.kind === 'other' && ['+', '-'].includes(content[end]!.text)) end++;
-							if (content[end++]?.kind !== 'number') return source;
+							end = numericEnds[end] ?? 0;
+							if (end === 0) return source;
 							if (operand === 0) {
 								const length = comparisonLength(end);
 								if (length === 0) return source;

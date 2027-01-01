@@ -2241,7 +2241,10 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				'&O_7 >= +.5F',
 				'Not(1 = -2) AndAlso True OrElse Not Not(-.5F<>+ .25)',
 				'(1 < 2 And 3 <= +4) Or (False Xor Not(5 > -6))',
-				'(1 < 2) = True AndAlso (False = (Not Not(7 >= +8)))'
+				'(1 < 2) = True AndAlso (False = (Not Not(7 >= +8)))',
+				'(1) < (+2)',
+				'Not(-(1.25e-2F) >= ((+ .5))) OrElse True',
+				'((-(1))) <= -(-2) AndAlso (False Xor ((&H_FFus))<>+((&B_1_0)))'
 			]) {
 				assert.equal(formatDocument(numericComparison(source, expression), options), numericComparison(expected, expression));
 				assert.equal(formatDocument(numericComparison(expected, expression), options), numericComparison(expected, expression));
@@ -2322,8 +2325,21 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True = 1 < 2 Then\nEnd If',
 		'If (True = 1 < 2) Then\nEnd If',
 		'If 1 < 2 AndAlso (False = 3 < 4) Then\nEnd If',
-		'If (1) < 2 Then\nEnd If',
+		'If (1 + 2) < 3 Then\nEnd If',
 		'If Not (1) Then\nEnd If',
+		'If -(1 < 2) = 3 Then\nEnd If',
+		'If (1) = (True) Then\nEnd If',
+		'If True = ((1)) Then\nEnd If',
+		'If ((1)) AndAlso True Then\nEnd If',
+		'If (-+1) < 2 Then\nEnd If',
+		'If -(-(1)) Then\nEnd If',
+		'If (1 < 2) < ((3)) Then\nEnd If',
+		'If (1)<(2)<(3) Then\nEnd If',
+		'If ((1) < (2) Then\nEnd If',
+		'If (1) < () Then\nEnd If',
+		'If -(1) >= (flag) Then\nEnd If',
+		'If -(1) < (\u20032) Then\nEnd If',
+		'If Not ((1) < (2))Return Then\nEnd If',
 		'If 1 < 2AndAlso True Then\nEnd If',
 		'If (1 < 2)(3 < 4) Then\nEnd If',
 		'If Not(1 < 2 OrElse (3 >=)) Then\nEnd If',
