@@ -108,7 +108,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				} else if (token.kind === 'word' && word === 'nothing') {
 					operands[start] = { end: start + 1, kind: 'nothing' };
 				} else if (isName && (token.kind === 'bracketedIdentifier' || !conditionKeywords.has(word) || qualifiedReceiver)) {
-					operands[start] = { end: memberEnds[start]!, kind: 'identifier' };
+					let end = memberEnds[start]!;
+					if (content[end]?.kind === 'other' && content[end]!.text === '(' && content[end + 1]?.kind === 'other' && content[end + 1]!.text === ')') end += 2;
+					operands[start] = { end, kind: 'identifier' };
 				} else if (token.kind === 'other') {
 					const inner = operands[start + 1];
 					if (!inner) continue;
