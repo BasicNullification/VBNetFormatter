@@ -86,23 +86,27 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const next = content[position + 1];
 				return next?.kind === 'other' && next.offset === token.offset + token.text.length && (next.text === '=' || (token.text === '<' && next.text === '>')) ? 2 : 1;
 			};
-			// Index grouped literals once, preserving their category and avoiding nested rescans.
-			const literalOperands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' } | undefined)[] = new Array(content.length);
+			// Index simple operands once, preserving their category and avoiding nested rescans.
+			const operands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' | 'boolean' | 'identifier' } | undefined)[] = new Array(content.length);
 			for (let start = content.length - 1; start > 0; start--) {
 				const token = content[start]!;
 				if (token.kind === 'number' || token.kind === 'character' || token.kind === 'date' || (token.kind === 'string' && /^"(?:[^"\u201C\u201D]|"")*"$/.test(token.text))) {
-					literalOperands[start] = { end: start + 1, kind: token.kind };
+					operands[start] = { end: start + 1, kind: token.kind };
+				} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
+					operands[start] = { end: start + 1, kind: 'boolean' };
+				} else if (token.kind === 'bracketedIdentifier' || (token.kind === 'word' && !conditionKeywords.has(token.text.toLowerCase()) && !/^\p{Pc}$/u.test(token.text))) {
+					operands[start] = { end: start + 1, kind: 'identifier' };
 				} else if (token.kind === 'other') {
-					const inner = literalOperands[start + 1];
+					const inner = operands[start + 1];
 					if (!inner) continue;
 					if (token.text === '(' && content[inner.end]?.kind === 'other' && content[inner.end]!.text === ')') {
-						literalOperands[start] = { end: inner.end + 1, kind: inner.kind };
+						operands[start] = { end: inner.end + 1, kind: inner.kind };
 					} else if (['+', '-'].includes(token.text) && inner.kind === 'number' && (content[start + 1]?.kind === 'number' || content[start + 1]?.text === '(')) {
-						literalOperands[start] = inner;
+						operands[start] = inner;
 					}
 				}
 			}
-			const groups = [{ hasComparison: false, hasLiteralComparison: false, hasIdentifier: false, containsIdentifier: false }];
+			const groups = [{ hasComparison: false, hasAtomicComparison: false, hasIdentifier: false, containsIdentifier: false }];
 			let position = 1;
 			let expectOperand = true;
 			while (position < content.length) {
@@ -110,14 +114,22 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const previous = content[position - 1]!;
 				const group = groups.at(-1)!;
 				if (expectOperand) {
-					const literal = literalOperands[position];
-					if (literal) {
+					const left = operands[position];
+					const comparison = left ? comparisonLength(left.end) : 0;
+					const right = left && comparison > 0 ? operands[left.end + comparison] : undefined;
+					const namedComparison = left && right && (left.kind === 'identifier' || right.kind === 'identifier');
+					if (namedComparison) {
+						if (group.hasComparison) return source;
+						position = right.end - 1;
+						group.hasAtomicComparison = true;
+						expectOperand = false;
+					} else if (left && left.kind !== 'identifier' && left.kind !== 'boolean') {
 						if (group.hasComparison) return source;
 						let end = position;
 						// Read one complete same-category literal comparison as a Boolean operand.
 						for (let operand = 0; operand < 2; operand++) {
-							const value = literalOperands[end];
-							if (!value || value.kind !== literal.kind) return source;
+							const value = operands[end];
+							if (!value || value.kind !== left.kind) return source;
 							end = value.end;
 							if (operand === 0) {
 								const length = comparisonLength(end);
@@ -126,10 +138,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 							}
 						}
 						position = end - 1;
-						group.hasLiteralComparison = true;
+						group.hasAtomicComparison = true;
 						expectOperand = false;
 					} else if (token.kind === 'other' && token.text === '(') {
-						groups.push({ hasComparison: false, hasLiteralComparison: false, hasIdentifier: false, containsIdentifier: false });
+						groups.push({ hasComparison: false, hasAtomicComparison: false, hasIdentifier: false, containsIdentifier: false });
 					} else if (token.kind === 'word' && token.text.toLowerCase() === 'not') {
 						// A unary Not still requires its operand.
 					} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
@@ -152,13 +164,13 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				} else {
 					const length = comparisonLength(position);
 					if (length > 0) {
-						// Do not reinterpret an ungrouped literal comparison as a relational operand.
-						if (group.hasLiteralComparison || group.hasIdentifier) return source;
+						// Do not reinterpret an ungrouped atomic comparison as a relational operand.
+						if (group.hasAtomicComparison || group.hasIdentifier) return source;
 						group.hasComparison = true;
 						position += length - 1;
 					} else if (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase())) {
 						group.hasComparison = false;
-						group.hasLiteralComparison = false;
+						group.hasAtomicComparison = false;
 						group.hasIdentifier = false;
 					} else break;
 					expectOperand = true;
