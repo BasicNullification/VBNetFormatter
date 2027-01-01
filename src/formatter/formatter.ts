@@ -87,7 +87,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				return next?.kind === 'other' && next.offset === token.offset + token.text.length && (next.text === '=' || (token.text === '<' && next.text === '>')) ? 2 : 1;
 			};
 			// Index simple operands once, preserving their category and avoiding nested rescans.
-			const operands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' | 'boolean' | 'identifier' } | undefined)[] = new Array(content.length);
+			const operands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' | 'boolean' | 'identifier' | 'nothing' } | undefined)[] = new Array(content.length);
 			// A keyword is a name after a dot, independently of its standalone operand meaning.
 			const memberEnds: (number | undefined)[] = new Array(content.length);
 			const parent = state === 'sub' ? subParent : functionParent;
@@ -105,6 +105,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					operands[start] = { end: start + 1, kind: token.kind };
 				} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
 					operands[start] = { end: start + 1, kind: 'boolean' };
+				} else if (token.kind === 'word' && word === 'nothing') {
+					operands[start] = { end: start + 1, kind: 'nothing' };
 				} else if (isName && (token.kind === 'bracketedIdentifier' || !conditionKeywords.has(word) || qualifiedReceiver)) {
 					operands[start] = { end: memberEnds[start]!, kind: 'identifier' };
 				} else if (token.kind === 'other') {
@@ -126,15 +128,27 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const group = groups.at(-1)!;
 				if (expectOperand) {
 					const left = operands[position];
-					const comparison = left ? comparisonLength(left.end) : 0;
+					const operator = left ? content[left.end] : undefined;
+					const referenceComparison = operator?.kind === 'word' && ['is', 'isnot'].includes(operator.text.toLowerCase());
+					const comparison = left ? (referenceComparison ? 1 : comparisonLength(left.end)) : 0;
 					const right = left && comparison > 0 ? operands[left.end + comparison] : undefined;
-					const namedComparison = left && right && (left.kind === 'identifier' || right.kind === 'identifier');
-					if (namedComparison) {
-						if (group.hasComparison) return source;
+					const namedComparison = left && right && left.kind !== 'nothing' && right.kind !== 'nothing' && (left.kind === 'identifier' || right.kind === 'identifier');
+					if (referenceComparison || namedComparison) {
+						if (group.hasComparison || !left || !right) return source;
+						if (referenceComparison) {
+							if (!['identifier', 'nothing'].includes(left.kind) || !['identifier', 'nothing'].includes(right.kind)) return source;
+							const before = content[left.end - 1]!;
+							const after = content[left.end + 1]!;
+							if (
+								(before.kind === 'word' && operator.offset === before.offset + before.text.length) ||
+								(after.kind === 'word' && after.offset === operator.offset + operator.text.length)
+							)
+								return source;
+						}
 						position = right.end - 1;
 						group.hasAtomicComparison = true;
 						expectOperand = false;
-					} else if (left && left.kind !== 'identifier' && left.kind !== 'boolean') {
+					} else if (left && left.kind !== 'identifier' && left.kind !== 'boolean' && left.kind !== 'nothing') {
 						if (group.hasComparison) return source;
 						let end = position;
 						// Read one complete same-category literal comparison as a Boolean operand.
