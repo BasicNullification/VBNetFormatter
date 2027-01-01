@@ -127,16 +127,32 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				const previous = content[position - 1]!;
 				const group = groups.at(-1)!;
 				if (expectOperand) {
-					const left = operands[position];
+					const typeTest = token.kind === 'word' && token.text.toLowerCase() === 'typeof';
+					const left = operands[position + (typeTest ? 1 : 0)];
 					const operator = left ? content[left.end] : undefined;
 					const referenceComparison = operator?.kind === 'word' && ['is', 'isnot'].includes(operator.text.toLowerCase());
 					const comparison = left ? (referenceComparison ? 1 : comparisonLength(left.end)) : 0;
 					const right = left && comparison > 0 ? operands[left.end + comparison] : undefined;
+					let typeEnd: number | undefined;
+					if (typeTest && left && referenceComparison) {
+						const typeStart = left.end + 1;
+						const name = content[typeStart];
+						const word = name?.text.toLowerCase() ?? '';
+						if (name?.kind === 'bracketedIdentifier' || (name?.kind === 'word' && (!conditionKeywords.has(word) || (word === 'global' && (memberEnds[typeStart] ?? 0) > typeStart + 1))))
+							typeEnd = memberEnds[typeStart];
+						else if (
+							name?.kind === 'word' &&
+							['boolean', 'byte', 'sbyte', 'short', 'ushort', 'integer', 'uinteger', 'long', 'ulong', 'decimal', 'single', 'double', 'date', 'char', 'string', 'object'].includes(word)
+						)
+							typeEnd = typeStart + 1;
+					}
 					const namedComparison = left && right && left.kind !== 'nothing' && right.kind !== 'nothing' && (left.kind === 'identifier' || right.kind === 'identifier');
-					if (referenceComparison || namedComparison) {
-						if (group.hasComparison || !left || !right) return source;
+					if (typeTest || referenceComparison || namedComparison) {
+						const end = typeTest ? typeEnd : right?.end;
+						if (group.hasComparison || !left || end === undefined) return source;
+						if (typeTest && (!referenceComparison || left.kind !== 'identifier')) return source;
 						if (referenceComparison) {
-							if (!['identifier', 'nothing'].includes(left.kind) || !['identifier', 'nothing'].includes(right.kind)) return source;
+							if (!typeTest && (!right || !['identifier', 'nothing'].includes(left.kind) || !['identifier', 'nothing'].includes(right.kind))) return source;
 							const before = content[left.end - 1]!;
 							const after = content[left.end + 1]!;
 							if (
@@ -145,7 +161,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 							)
 								return source;
 						}
-						position = right.end - 1;
+						position = end - 1;
 						group.hasAtomicComparison = true;
 						expectOperand = false;
 					} else if (left && left.kind !== 'identifier' && left.kind !== 'boolean' && left.kind !== 'nothing') {
