@@ -22,7 +22,7 @@ The scope is formatting. Language services such as IntelliSense, diagnostics and
 - Initial indentation for standalone `Module`/`Class`/`Structure` blocks and their bounded `Sub` and `Function` members, using editor spaces/tabs settings.
 - Automated checks for source preservation, token offsets and repeatable formatting.
 
-Other executable statements, member/block forms, spacing and keyword casing are planned. Extension-specific settings and Prettier configuration compatibility are not implemented yet. See the [formatting scope](docs/formatting.md#comment-only-module-blocks) and [tokenizer reference](docs/tokenizer.md#overview) for current limits.
+Other executable statements, member/block forms, spacing and keyword casing are planned. Extension-specific settings, project configuration files and optional EditorConfig support are planned. See the [formatting scope](docs/formatting.md#comment-only-module-blocks) and [tokenizer reference](docs/tokenizer.md#overview) for current limits.
 
 ## Try it locally
 
