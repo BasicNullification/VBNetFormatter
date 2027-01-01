@@ -79,7 +79,12 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				} else if (token.kind === 'other' && token.text === ')') {
 					if (parentheses === 0) return source;
 					parentheses--;
-				} else if (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase())) {
+				} else if (token.kind === 'other' && token.text === '<') {
+					const next = content[position + 1];
+					if (next?.kind !== 'other' || next.text !== '>' || next.offset !== token.offset + token.text.length) return source;
+					position++; // Consume only the contiguous two-token <> operator.
+					expectOperand = true;
+				} else if ((token.kind === 'other' && token.text === '=') || (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase()))) {
 					expectOperand = true;
 				} else break;
 				if (previous.kind === 'word' && token.kind === 'word' && token.offset === previous.offset + previous.text.length) return source;
