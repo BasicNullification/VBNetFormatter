@@ -2269,12 +2269,19 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 				'root.value <> [other].value And ("café ""😀""" <= root.[text])',
 				'Not(root.letter > ("x"c)) Xor (#1/1/2026# < root.stamp)',
 				'([\u{10400}２] . [e\u0301]) = True AndAlso NotTrue.child',
-				'(root.ready = other.ready) = True'
+				'(root.ready = other.ready) = True',
+				'root.True AndAlso root .\tNot.Then',
+				'Not(root.And) OrElse (root.Await = root.ElseIf)',
+				'Global.[Namespace].Class.ready <> [Global].value',
+				'root.Rem = False Xor root.Nothing',
+				'root . Then AndAlso root . Rem',
+				...(parent !== 'Module' ? ['Not(mE . [Class].Then) AndAlso Me.ready = True'] : []),
+				...(parent === 'Class' ? ['MyBase.ready OrElse (MyClass.Not >= Global.Flags.True)'] : [])
 			]) {
 				assert.equal(formatDocument(literalComparison(source, expression), options), literalComparison(expected, expression));
 				assert.equal(formatDocument(literalComparison(expected, expression), options), literalComparison(expected, expression));
-				assert.equal(formatDocument(omitThen(literalComparison(source, expression)), options), omitThen(literalComparison(expected, expression)));
-				assert.equal(formatDocument(omitThen(literalComparison(expected, expression)), options), omitThen(literalComparison(expected, expression)));
+				assert.equal(formatDocument(literalComparison(omitThen(source), expression), options), literalComparison(omitThen(expected), expression));
+				assert.equal(formatDocument(literalComparison(omitThen(expected), expression), options), literalComparison(omitThen(expected), expression));
 			}
 			for (const comparison of ['=', '<>', '<', '<=', '>', '>=']) {
 				assert.equal(formatDocument(conjoin(source, 2, comparison), options), conjoin(expected, 2, comparison));
@@ -2319,21 +2326,27 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If flag = 1Then\nEnd If',
 		'If flag = "unfinished Then\nEnd If',
 		'If flag = other.member() Then\nEnd If',
-		'If root. Then\nEnd If',
+		'If root.\nEnd If',
 		'If .ready Then\nEnd If',
 		'If root..ready Then\nEnd If',
 		'If root.(ready) Then\nEnd If',
 		'If (root).ready Then\nEnd If',
-		'If root.child. Then\nEnd If',
+		'If root.child.\nEnd If',
 		'If root.child(0).ready Then\nEnd If',
 		'If root.child(Of Integer).ready Then\nEnd If',
 		'If root?.ready Then\nEnd If',
 		'If root!ready Then\nEnd If',
 		'If root.<ready> Then\nEnd If',
 		'If root.@ready Then\nEnd If',
-		'If root.True Then\nEnd If',
-		'If root.Await Then\nEnd If',
+		'If root.True() Then\nEnd If',
+		'If root.Await() Then\nEnd If',
 		'If Me.ready Then\nEnd If',
+		'If MyBase.ready Then\nEnd If',
+		'If MyClass.ready Then\nEnd If',
+		'If Global Then\nEnd If',
+		'If Global.\nEnd If',
+		'If root.Then Then Return\nEnd If',
+		'If root.AndAlso AndAlso Then\nEnd If',
 		'If True.ready Then\nEnd If',
 		'If root.‿ Then\nEnd If',
 		'If root.ready$ Then\nEnd If',
@@ -2581,6 +2594,17 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		}
 	}
 	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const receiver of ['Me', 'MyBase', 'MyClass', 'Global']) {
+			for (const procedure of ['Sub S()', 'Function F() As Object']) {
+				const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
+				const contents = [receiver, `${receiver}.ready()`, `${receiver}?.ready`];
+				if (parent === 'Structure' && receiver !== 'Me' && receiver !== 'Global') contents.push(`${receiver}.ready`);
+				for (const condition of contents) {
+					const source = `  ${parent} M\n${procedure}\nIf True Then\nEnd If\nIf ${condition} Then\nEnd If\nEnd ${end}\nEnd ${parent}`;
+					assert.equal(formatDocument(source), source);
+				}
+			}
+		}
 		for (const contents of ['If True Then\nEnd If\nSub S()\nEnd Sub', 'Sub S()\nEnd Sub\nIf False Then\nEnd If', 'Else\nSub S()\nEnd Sub', 'Sub S()\nEnd Sub\nElse']) {
 			const source = `  ${parent} M\n${contents}\nEnd ${parent}`;
 			assert.equal(formatDocument(source), source);

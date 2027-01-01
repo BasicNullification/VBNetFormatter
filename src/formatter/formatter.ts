@@ -1,7 +1,7 @@
 import { defaultOptions, type FormatterOptions } from './options';
 import { tokenize } from './lexer';
 
-// Reserved and contextual keywords require brackets in the bounded name-condition subset.
+// Unqualified condition names conservatively exclude reserved and contextual keywords.
 const conditionKeywords = new Set(
 	`AddHandler AddressOf Alias And AndAlso As Boolean ByRef Byte ByVal Call Case Catch CBool CByte CChar CDate CDbl CDec Char
 CInt Class CLng CObj Const Continue CSByte CShort CSng CStr CType CUInt CULng CUShort Date Decimal Declare Default Delegate Dim
@@ -88,19 +88,25 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			};
 			// Index simple operands once, preserving their category and avoiding nested rescans.
 			const operands: ({ end: number; kind: 'number' | 'string' | 'character' | 'date' | 'boolean' | 'identifier' } | undefined)[] = new Array(content.length);
+			// A keyword is a name after a dot, independently of its standalone operand meaning.
+			const memberEnds: (number | undefined)[] = new Array(content.length);
+			const parent = state === 'sub' ? subParent : functionParent;
 			for (let start = content.length - 1; start > 0; start--) {
 				const token = content[start]!;
+				const word = token.text.toLowerCase();
+				const isName = token.kind === 'bracketedIdentifier' || (token.kind === 'word' && !/^\p{Pc}$/u.test(token.text));
+				if (isName) {
+					const dot = content[start + 1];
+					memberEnds[start] = dot?.kind === 'other' && dot.text === '.' ? (memberEnds[start + 2] ?? start + 1) : start + 1;
+				}
+				const qualifiedReceiver =
+					(memberEnds[start] ?? 0) > start + 1 && (word === 'global' || (word === 'me' && parent !== 'module') || (['mybase', 'myclass'].includes(word) && ['class'].includes(parent)));
 				if (token.kind === 'number' || token.kind === 'character' || token.kind === 'date' || (token.kind === 'string' && /^"(?:[^"\u201C\u201D]|"")*"$/.test(token.text))) {
 					operands[start] = { end: start + 1, kind: token.kind };
 				} else if (token.kind === 'word' && ['true', 'false'].includes(token.text.toLowerCase())) {
 					operands[start] = { end: start + 1, kind: 'boolean' };
-				} else if (token.kind === 'bracketedIdentifier' || (token.kind === 'word' && !conditionKeywords.has(token.text.toLowerCase()) && !/^\p{Pc}$/u.test(token.text))) {
-					const dot = content[start + 1];
-					const member = content[start + 2];
-					const suffix = operands[start + 2];
-					const memberEnd =
-						dot?.kind === 'other' && dot.text === '.' && (member?.kind === 'word' || member?.kind === 'bracketedIdentifier') && suffix?.kind === 'identifier' ? suffix.end : start + 1;
-					operands[start] = { end: memberEnd, kind: 'identifier' };
+				} else if (isName && (token.kind === 'bracketedIdentifier' || !conditionKeywords.has(word) || qualifiedReceiver)) {
+					operands[start] = { end: memberEnds[start]!, kind: 'identifier' };
 				} else if (token.kind === 'other') {
 					const inner = operands[start + 1];
 					if (!inner) continue;

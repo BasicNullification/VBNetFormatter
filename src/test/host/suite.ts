@@ -25,6 +25,7 @@ async function testHost(): Promise<void> {
 		for (const eol of ['\n', '\r\n']) {
 			for (const option of options) {
 				const label = `${container}/${eol === '\n' ? 'LF' : 'CRLF'}/${option.name}`;
+				const receiver = container === 'Module' ? 'Global.Flags' : container === 'Class' ? 'MyClass' : 'Me';
 				const uri = vscode.Uri.joinPath(folder.uri, `${container}-${eol.length}-${option.name}.vb`);
 				const source = [
 					`  Public ${container} [Sample]`,
@@ -42,7 +43,7 @@ async function testHost(): Promise<void> {
 					'Return',
 					' eLsE\tREM alternative  ',
 					"' Sub alternative café 😀",
-					'If Not(café.child<>[Class].value)AndAlso([Class].ready)Then',
+					'If Not(Global.Flags.True<>[Class].False)AndAlso([Class].Then)Then',
 					'ElseIf (Not Not True>=Not(True)) OrElse Not(False AndAlso Not Not( Not True ))',
 					'Exit Sub',
 					'Else',
@@ -55,7 +56,7 @@ async function testHost(): Promise<void> {
 					' End Sub',
 					'Public Function Read() As String',
 					" ' body",
-					' iF\tNot Not((_ready.count) >= (-1)) OrElse [Await].ready\tThEn',
+					` iF\tNot Not((${receiver}.count) >= (-1)) OrElse [Await].ready\tThEn`,
 					' If (Not Not\tTrue ) REM nested',
 					' ReTuRn "café ""😀""" REM raw tail  ',
 					'Else',
@@ -105,7 +106,7 @@ async function testHost(): Promise<void> {
 					`${indent.repeat(3)}Return`,
 					`${indent.repeat(2)}eLsE\tREM alternative  `,
 					`${indent.repeat(3)}' Sub alternative café 😀`,
-					`${indent.repeat(3)}If Not(café.child<>[Class].value)AndAlso([Class].ready)Then`,
+					`${indent.repeat(3)}If Not(Global.Flags.True<>[Class].False)AndAlso([Class].Then)Then`,
 					`${indent.repeat(3)}ElseIf (Not Not True>=Not(True)) OrElse Not(False AndAlso Not Not( Not True ))`,
 					`${indent.repeat(4)}Exit Sub`,
 					`${indent.repeat(3)}Else`,
@@ -118,7 +119,7 @@ async function testHost(): Promise<void> {
 					`${indent}End Sub`,
 					`${indent}Public Function Read() As String`,
 					`${indent}${indent}' body`,
-					`${indent.repeat(2)}iF\tNot Not((_ready.count) >= (-1)) OrElse [Await].ready\tThEn`,
+					`${indent.repeat(2)}iF\tNot Not((${receiver}.count) >= (-1)) OrElse [Await].ready\tThEn`,
 					`${indent.repeat(3)}If (Not Not\tTrue ) REM nested`,
 					`${indent.repeat(4)}ReTuRn "café ""😀""" REM raw tail  `,
 					`${indent.repeat(3)}Else`,
