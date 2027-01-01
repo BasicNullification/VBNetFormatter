@@ -62,14 +62,23 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		const second = content[1]!;
 		if (first === 'if' || first === 'elseif') {
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && ifBlocks.at(-1)?.hasElse !== false)) return source;
+			const numeric = second.kind === 'number' || (second.kind === 'other' && ['+', '-'].includes(second.text));
+			let numericOperands = 0;
 			let position = 1;
 			let parentheses = 0;
 			let expectOperand = true;
 			while (position < content.length) {
+				if (numeric && numericOperands === 2 && !expectOperand) break; // Only one numeric comparison.
 				const token = content[position]!;
 				const previous = content[position - 1]!;
 				if (expectOperand) {
-					if (token.kind === 'other' && token.text === '(') {
+					if (numeric) {
+						if (token.kind === 'other' && ['+', '-'].includes(token.text)) {
+							if (content[++position]?.kind !== 'number') return source;
+						} else if (token.kind !== 'number') return source;
+						numericOperands++;
+						expectOperand = false;
+					} else if (token.kind === 'other' && token.text === '(') {
 						parentheses++;
 					} else if (token.kind === 'word' && token.text.toLowerCase() === 'not') {
 						// A unary Not still requires its operand.
@@ -84,17 +93,18 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					// Compound comparisons require adjacent punctuation; otherwise consume only < or >.
 					if (next?.kind === 'other' && next.offset === token.offset + token.text.length && (next.text === '=' || (token.text === '<' && next.text === '>'))) position++;
 					expectOperand = true;
-				} else if ((token.kind === 'other' && token.text === '=') || (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase()))) {
+				} else if ((token.kind === 'other' && token.text === '=') || (!numeric && token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase()))) {
 					expectOperand = true;
 				} else break;
 				if (previous.kind === 'word' && token.kind === 'word' && token.offset === previous.offset + previous.text.length) return source;
 				position++;
 			}
-			if (expectOperand || parentheses !== 0) return source;
+			if (expectOperand || parentheses !== 0 || (numeric && numericOperands !== 2)) return source;
 			if (position < content.length) {
 				const previous = content[position - 1]!;
 				const then = content[position++]!;
-				if (then.kind !== 'word' || then.text.toLowerCase() !== 'then' || (previous.kind === 'word' && then.offset === previous.offset + previous.text.length)) return source;
+				if (then.kind !== 'word' || then.text.toLowerCase() !== 'then' || ((previous.kind === 'word' || previous.kind === 'number') && then.offset === previous.offset + previous.text.length))
+					return source;
 			}
 			if (position !== content.length) return source;
 			if (first === 'if') ifBlocks.push({ hasElse: false });

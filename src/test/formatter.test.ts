@@ -2014,6 +2014,7 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 	const groupOperands = (text: string) => text.replace(/\b(If|ElseIf|AndAlso|OrElse|Not)([ \t]+)(True|False)\b/gi, '$1$2( nOt(($3)) )');
 	const groupExpression = (text: string, conjunction = 'AndAlso') =>
 		text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2Not( ($3 OrElse False) ' + conjunction + ' Not(True AndAlso (False OrElse True)) )');
+	const numericComparison = (text: string, expression: string) => text.replace(/\b(If|ElseIf)([ \t]+)(True|False)\b/gi, '$1$2' + expression);
 	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
 	const joinLines = (lines: string[]) => lines.map((line, index) => line + (index < lines.length - 1 ? eols[index % eols.length]! : '')).join('');
 	for (const parent of ['Module', 'Class', 'Structure']) {
@@ -2231,6 +2232,12 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			assert.equal(formatDocument(conjoin(expected, 4, 'xOr'), options), conjoin(expected, 4, 'xOr'));
 			assert.equal(formatDocument(omitThen(groupExpression(source, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
 			assert.equal(formatDocument(omitThen(groupExpression(expected, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
+			for (const expression of ['1 = 2', '-1<>+\t2', '.25 < 1.25e-2', '&H_FFus <= &B_1_0', '+ 2_000I > -1', '&O_7 >= +.5F']) {
+				assert.equal(formatDocument(numericComparison(source, expression), options), numericComparison(expected, expression));
+				assert.equal(formatDocument(numericComparison(expected, expression), options), numericComparison(expected, expression));
+				assert.equal(formatDocument(omitThen(numericComparison(source, expression)), options), omitThen(numericComparison(expected, expression)));
+				assert.equal(formatDocument(omitThen(numericComparison(expected, expression)), options), omitThen(numericComparison(expected, expression)));
+			}
 			for (const comparison of ['=', '<>', '<', '<=', '>', '>=']) {
 				assert.equal(formatDocument(conjoin(source, 2, comparison), options), conjoin(expected, 2, comparison));
 				assert.equal(formatDocument(conjoin(expected, 2, comparison), options), conjoin(expected, 2, comparison));
@@ -2288,7 +2295,24 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True > = False Then\nEnd If',
 		'If True >\t= False Then\nEnd If',
 		'If True << False Then\nEnd If',
-		'If 1 < 2 Then\nEnd If',
+		'If 1 + 2 < 3 Then\nEnd If',
+		'If -1 Then\nEnd If',
+		'If 1 < Then\nEnd If',
+		'If -1 >= + Then\nEnd If',
+		'If --1 = 2 Then\nEnd If',
+		'If 1 = -+2 Then\nEnd If',
+		'If 1 < = 2 Then\nEnd If',
+		'If 1 = 2Then\nEnd If',
+		'If 1 = 2.3.4 Then\nEnd If',
+		'If 1 = 2e Then\nEnd If',
+		'If 1 = 2__0 Then\nEnd If',
+		'If 1 = 2 AndAlso True Then\nEnd If',
+		'If 1 < 2 < 3 Then\nEnd If',
+		'If (1 < 2) Then\nEnd If',
+		'If Not 1 = 2 Then\nEnd If',
+		'If 1 = True Then\nEnd If',
+		'If 1 = "2" Then\nEnd If',
+		'If 1 =\u20032 Then\nEnd If',
 		'If True > flag Then\nEnd If',
 		'If True >=\u2003False Then\nEnd If',
 		'If True <> Then\nEnd If',
@@ -2306,7 +2330,7 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True => False Then\nEnd If',
 		'If True < = False Then\nEnd If',
 		'If True = 1 Then\nEnd If',
-		'If 1 = 2 Then\nEnd If',
+		'If 1 = flag Then\nEnd If',
 		'If True = flag Then\nEnd If',
 		'If True =\u2003False Then\nEnd If',
 		'If True = False Then Return\nEnd If',
