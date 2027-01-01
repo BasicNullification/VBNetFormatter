@@ -131,7 +131,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					const left = operands[position + (typeTest ? 1 : 0)];
 					const operator = left ? content[left.end] : undefined;
 					const referenceComparison = operator?.kind === 'word' && ['is', 'isnot'].includes(operator.text.toLowerCase());
-					const comparison = left ? (referenceComparison ? 1 : comparisonLength(left.end)) : 0;
+					const patternComparison = operator?.kind === 'word' && operator.text.toLowerCase() === 'like';
+					const comparison = left ? (referenceComparison || patternComparison ? 1 : comparisonLength(left.end)) : 0;
 					const right = left && comparison > 0 ? operands[left.end + comparison] : undefined;
 					let typeEnd: number | undefined;
 					if (typeTest && left && referenceComparison) {
@@ -147,12 +148,15 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 							typeEnd = typeStart + 1;
 					}
 					const namedComparison = left && right && left.kind !== 'nothing' && right.kind !== 'nothing' && (left.kind === 'identifier' || right.kind === 'identifier');
-					if (typeTest || referenceComparison || namedComparison) {
+					if (typeTest || referenceComparison || patternComparison || namedComparison) {
 						const end = typeTest ? typeEnd : right?.end;
 						if (group.hasComparison || !left || end === undefined) return source;
 						if (typeTest && (!referenceComparison || left.kind !== 'identifier')) return source;
+						if (patternComparison && (!right || !['identifier', 'string'].includes(left.kind) || !['identifier', 'string'].includes(right.kind))) return source;
 						if (referenceComparison) {
 							if (!typeTest && (!right || !['identifier', 'nothing'].includes(left.kind) || !['identifier', 'nothing'].includes(right.kind))) return source;
+						}
+						if (referenceComparison || patternComparison) {
 							const before = content[left.end - 1]!;
 							const after = content[left.end + 1]!;
 							if (
