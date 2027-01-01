@@ -2231,14 +2231,12 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 			assert.equal(formatDocument(conjoin(expected, 4, 'xOr'), options), conjoin(expected, 4, 'xOr'));
 			assert.equal(formatDocument(omitThen(groupExpression(source, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
 			assert.equal(formatDocument(omitThen(groupExpression(expected, 'xOr')), options), omitThen(groupExpression(expected, 'xOr')));
-			assert.equal(formatDocument(conjoin(source, 2, '='), options), conjoin(expected, 2, '='));
-			assert.equal(formatDocument(conjoin(expected, 2, '='), options), conjoin(expected, 2, '='));
-			assert.equal(formatDocument(omitThen(groupExpression(source, '=')), options), omitThen(groupExpression(expected, '=')));
-			assert.equal(formatDocument(omitThen(groupExpression(expected, '=')), options), omitThen(groupExpression(expected, '=')));
-			assert.equal(formatDocument(conjoin(source, 2, '<>'), options), conjoin(expected, 2, '<>'));
-			assert.equal(formatDocument(conjoin(expected, 2, '<>'), options), conjoin(expected, 2, '<>'));
-			assert.equal(formatDocument(omitThen(groupExpression(source, '<>')), options), omitThen(groupExpression(expected, '<>')));
-			assert.equal(formatDocument(omitThen(groupExpression(expected, '<>')), options), omitThen(groupExpression(expected, '<>')));
+			for (const comparison of ['=', '<>', '<', '<=', '>', '>=']) {
+				assert.equal(formatDocument(conjoin(source, 2, comparison), options), conjoin(expected, 2, comparison));
+				assert.equal(formatDocument(conjoin(expected, 2, comparison), options), conjoin(expected, 2, comparison));
+				assert.equal(formatDocument(omitThen(groupExpression(source, comparison)), options), omitThen(groupExpression(expected, comparison)));
+				assert.equal(formatDocument(omitThen(groupExpression(expected, comparison)), options), omitThen(groupExpression(expected, comparison)));
+			}
 		}
 	}
 });
@@ -2284,7 +2282,15 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If (True OrElse False)(True) Then\nEnd If',
 		'If (True AndAlso (False OrElse)) Then\nEnd If',
 		'If Not (True OrElse flag) Then\nEnd If',
-		'If (True < False) Then\nEnd If',
+		'If (True Is False) Then\nEnd If',
+		'If True < Then\nEnd If',
+		'If True >= Then\nEnd If',
+		'If True > = False Then\nEnd If',
+		'If True >\t= False Then\nEnd If',
+		'If True << False Then\nEnd If',
+		'If 1 < 2 Then\nEnd If',
+		'If True > flag Then\nEnd If',
+		'If True >=\u2003False Then\nEnd If',
 		'If True <> Then\nEnd If',
 		'If True < > False Then\nEnd If',
 		'If True <\t> False Then\nEnd If',
@@ -2298,7 +2304,7 @@ test('Unsupported or incomplete If blocks roll back the entire document', () => 
 		'If True == False Then\nEnd If',
 		'If True = = False Then\nEnd If',
 		'If True => False Then\nEnd If',
-		'If True <= False Then\nEnd If',
+		'If True < = False Then\nEnd If',
 		'If True = 1 Then\nEnd If',
 		'If 1 = 2 Then\nEnd If',
 		'If True = flag Then\nEnd If',

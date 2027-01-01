@@ -79,10 +79,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				} else if (token.kind === 'other' && token.text === ')') {
 					if (parentheses === 0) return source;
 					parentheses--;
-				} else if (token.kind === 'other' && token.text === '<') {
+				} else if (token.kind === 'other' && (token.text === '<' || token.text === '>')) {
 					const next = content[position + 1];
-					if (next?.kind !== 'other' || next.text !== '>' || next.offset !== token.offset + token.text.length) return source;
-					position++; // Consume only the contiguous two-token <> operator.
+					// Compound comparisons require adjacent punctuation; otherwise consume only < or >.
+					if (next?.kind === 'other' && next.offset === token.offset + token.text.length && (next.text === '=' || (token.text === '<' && next.text === '>'))) position++;
 					expectOperand = true;
 				} else if ((token.kind === 'other' && token.text === '=') || (token.kind === 'word' && ['and', 'andalso', 'or', 'orelse', 'xor'].includes(token.text.toLowerCase()))) {
 					expectOperand = true;
