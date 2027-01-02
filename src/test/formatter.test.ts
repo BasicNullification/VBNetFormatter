@@ -2545,7 +2545,7 @@ test('malformed or unsupported Do loops roll back all tentative formatting', () 
 		'Do\nLoop Until True\u2003And False',
 		'Do\u2003While True\nLoop',
 		'Do\nLoop\u2003Until False',
-		'Do\nFor i = 1 To 2\nNext\nLoop'
+		'Do\nFor Each i In items\nNext\nLoop'
 	];
 	for (const procedure of ['Sub S()', 'Function F() As Integer']) {
 		const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
@@ -2556,6 +2556,134 @@ test('malformed or unsupported Do loops roll back all tentative formatting', () 
 	}
 	for (const parent of ['Module', 'Class', 'Structure']) {
 		const source = '  ' + parent + ' M\nDo\nLoop\nEnd ' + parent;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
+test('For loops preserve bounded counters, ranges, Step and mixed loop nesting', () => {
+	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const procedure of ['Sub S()', 'Function F() As Integer']) {
+				const isSub = procedure.startsWith('Sub');
+				const body: [number, string][] = [
+					[0, 'Friend ' + parent + ' [Sample]'],
+					[1, 'Private ' + procedure],
+					[2, 'fOr\t[café] As Integer = -(-2) To Global.Bounds.End(, fallback:=5) sTeP (+1) REM café 😀  '],
+					[3, 'While True'],
+					[4, 'Do'],
+					[5, 'If ready Then'],
+					[6, 'eXiT\tFoR REM outer'],
+					[6, 'Continue Do'],
+					[5, 'ElseIf other Then'],
+					[6, 'Continue For'],
+					[6, 'Exit While'],
+					[5, 'Else'],
+					[6, isSub ? 'Return' : 'Return -1'],
+					[5, 'End If'],
+					[4, 'Loop Until finished'],
+					[3, 'End While'],
+					[3, 'For inner As Double = 2 To 0 Step -.25'],
+					[4, 'Continue For'],
+					[3, 'Next INNER'],
+					[3, "' outer counter café 😀  "],
+					[3, ' \t'],
+					[3, isSub ? 'Exit Sub' : 'Exit Function'],
+					[2, "nExT\tCAFÉ\t' tail"],
+					[2, 'If True Then'],
+					[3, 'For [True] = (start) To finish Step stride'],
+					[3, 'Next [True]'],
+					[2, 'Else'],
+					[3, "' after loop"],
+					[2, 'End If'],
+					[2, 'For index = &H0 To &B10'],
+					[2, 'Next'],
+					[2, isSub ? 'Return' : 'Return 0'],
+					[1, 'End ' + (isSub ? 'Sub' : 'Function')],
+					[0, 'End ' + parent]
+				];
+				const join = (lines: string[]) => '\uFEFF' + lines.map((line, i) => line + (i < lines.length - 1 ? eols[i % eols.length]! : '')).join('');
+				const source = join(body.map(([, line]) => (line === ' \t' ? line : ' \t ' + line)));
+				const expected = join(body.map(([depth, line]) => (line === ' \t' ? line : indent.repeat(depth) + line)));
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	}
+});
+
+test('malformed or unsupported For loops roll back the complete document', () => {
+	const unsupported = [
+		'For',
+		'Next',
+		'Next i',
+		'For i = 1 To 2',
+		'For Each i In items\nNext',
+		'For True = 1 To 2\nNext',
+		'For ‿ = 1 To 2\nNext',
+		'For root.i = 1 To 2\nNext',
+		'For i() = 1 To 2\nNext',
+		'For i% = 1 To 2\nNext',
+		'For i As = 1 To 2\nNext',
+		'For i As String = 1 To 2\nNext',
+		'For i As Widget = 1 To 2\nNext',
+		'For i As Integer() = 1 To 2\nNext',
+		'For i = To 2\nNext',
+		'For i = 1 To\nNext',
+		'For i = 1 2\nNext',
+		'For i = 1 To 2 Step\nNext',
+		'For i = 1 To 2 Step 1 Step 2\nNext',
+		'For i = True To 2\nNext',
+		'For i = 1 To Nothing\nNext',
+		'For i = "1" To 2\nNext',
+		'For i = 1 To #1/1/2026#\nNext',
+		'For i = 1+2 To 3\nNext',
+		'For i = 1 To endValue - 1\nNext',
+		'For i = 1 To 2 Step -stride\nNext',
+		'For i = 1 To 2 Step ready(x:=)\nNext',
+		'For i = 1 To 2 Then\nNext',
+		'For i = 1 To 2 : Return\nNext',
+		'For i = 1To 2\nNext',
+		'For i = 1 To 2Step 1\nNext',
+		'For i = 1 To 2\nNext other',
+		'For i = 1 To 2\nNext i,j',
+		'For [True] = 1 To 2\nNext True',
+		'For i = 1 To 2\nNext (i)',
+		'For i = 1 To 2\nNext i extra',
+		'For i = 1 To 2\nEnd For',
+		'For i = 1 To 2\nIf True Then\nNext\nEnd If',
+		'If True Then\nFor i = 1 To 2\nEnd If\nNext',
+		'For i = 1 To 2\nDo\nNext\nLoop',
+		'While True\nFor i = 1 To 2\nEnd While\nNext',
+		'For outer = 1 To 2\nFor inner = 1 To 2\nNext outer\nNext inner',
+		'For i = 1 To 2\nElse\nNext',
+		'For i = 1 To 2\nElseIf True Then\nNext',
+		'For i = 1 To 2\nEnd Sub',
+		'For i = 1 To 2\nEnd Function',
+		'Exit For',
+		'Continue For',
+		'For i = 1 To 2\nNext\nExit For',
+		'For i = 1 To 2\nContinue For extra\nNext',
+		'For i = 1 To 2\nContinue While\nNext',
+		'For i = 1 To 2\nContinue Do\nNext',
+		'For i = 1 To 2\nDim x = 1\nNext',
+		'For i = 1 To 2\ni = 1\nNext',
+		'For i = 1 To 2\nCall Run()\nNext',
+		'For i = 1 To 2\nReturn <x/>\nNext',
+		'For i = 1 To 2 _\nStep 1\nNext',
+		'For\u2003i = 1 To 2\nNext',
+		'For i = 1 To 2\nNext\u2003i'
+	];
+	for (const procedure of ['Sub S()', 'Function F() As Integer']) {
+		const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
+		for (const contents of unsupported) {
+			const source = '  Module M\n' + procedure + '\nFor valid = 1 To 2\nNext\n' + contents + '\nEnd ' + end + '\nEnd Module';
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source, contents);
+		}
+	}
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		const source = '  ' + parent + ' M\nFor i = 1 To 2\nNext\nEnd ' + parent;
 		assert.equal(formatDocument(source), source);
 	}
 });
