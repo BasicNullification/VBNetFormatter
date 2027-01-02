@@ -29,7 +29,8 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
 	let functionParent: 'module' | 'class' | 'structure' = 'module';
-	const blocks: ({ kind: 'if'; hasElse: boolean } | { kind: 'while' } | { kind: 'do'; preTest: boolean } | { kind: 'for'; counter: string })[] = [];
+	const blocks: ({ kind: 'if'; hasElse: boolean } | { kind: 'while' } | { kind: 'do'; preTest: boolean } | { kind: 'for'; counter: string } | { kind: 'try'; phase: 'try' | 'catch' | 'finally' })[] =
+		[];
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -53,7 +54,21 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
+		if (content.length === 1 && content[0]!.kind === 'word' && ['try', 'catch', 'finally'].includes(content[0]!.text.toLowerCase())) {
+			if (state !== 'sub' && state !== 'function') return source;
+			const keyword = content[0]!.text.toLowerCase();
+			if (keyword === 'try') blocks.push({ kind: 'try', phase: 'try' });
+			else {
+				const block = blocks.at(-1);
+				// A bare Catch handles all exceptions, so no later Catch is reachable.
+				if (block?.kind !== 'try' || block.phase === 'finally' || (keyword === 'catch' && block.phase === 'catch')) return source;
+				block.phase = keyword === 'catch' ? 'catch' : 'finally';
+			}
+			parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+			continue;
+		}
 		if (state === 'sub' && content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'return') {
+			if (blocks.some((block) => block.kind === 'try' && block.phase === 'finally')) return source;
 			parts[index] = indent.repeat(2 + blocks.length) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
@@ -327,8 +342,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 6) || second.offset === content[0]!.offset + content[0]!.text.length) return source;
 		const isName = (second.kind === 'word' || second.kind === 'bracketedIdentifier') && second.text !== '_';
 		let level = 0;
-		if (first === 'end' && content.length === 2 && second.kind === 'word' && ['if', 'while'].includes(second.text.toLowerCase())) {
-			if (blocks.at(-1)?.kind !== second.text.toLowerCase()) return source;
+		if (first === 'end' && content.length === 2 && second.kind === 'word' && ['if', 'while', 'try'].includes(second.text.toLowerCase())) {
+			const block = blocks.at(-1);
+			if (block?.kind !== second.text.toLowerCase() || (block.kind === 'try' && block.phase === 'try')) return source;
 			blocks.pop();
 			level = 2 + blocks.length;
 		} else if (blocks.length > 0 && first === 'end') {
@@ -384,16 +400,24 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					(second.kind === 'word' && ['true', 'false', 'nothing'].includes(second.text.toLowerCase())))) ||
 				(content.length === 3 && second.kind === 'other' && ['+', '-'].includes(second.text) && content[2]!.kind === 'number'))
 		) {
+			if (blocks.some((block) => block.kind === 'try' && block.phase === 'finally')) return source;
 			level = 2 + blocks.length;
 		} else if (
 			['exit', 'continue'].includes(first) &&
 			content.length === 2 &&
 			second.kind === 'word' &&
-			['while', 'do', 'for'].includes(second.text.toLowerCase()) &&
-			blocks.some((block) => block.kind === second.text.toLowerCase())
+			(['while', 'do', 'for'].includes(second.text.toLowerCase()) || (first === 'exit' && second.text.toLowerCase() === 'try'))
 		) {
+			let target = blocks.length - 1;
+			for (; target >= 0; target--) {
+				const block = blocks[target]!;
+				if (block.kind === 'try' && block.phase === 'finally') return source;
+				if (block.kind === second.text.toLowerCase()) break;
+			}
+			if (target < 0) return source;
 			level = 2 + blocks.length;
 		} else if (first === 'exit' && content.length === 2 && second.kind === 'word' && (state === 'sub' || state === 'function') && second.text.toLowerCase() === state) {
+			if (blocks.some((block) => block.kind === 'try' && block.phase === 'finally')) return source;
 			level = 2 + blocks.length;
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
 			state = subParent;

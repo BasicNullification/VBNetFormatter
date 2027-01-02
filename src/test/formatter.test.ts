@@ -8555,3 +8555,137 @@ test('exponent text in identifiers, strings and comments remains opaque', () => 
 		assert.deepEqual(tokenize(source), [{ kind, text: source, offset: 0 }]);
 	}
 });
+
+test('Try branches preserve nesting, local exits and procedure indentation', () => {
+	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const isSub of [true, false]) {
+				const body: [number, string][] = [
+					[0, parent + ' M'],
+					[1, isSub ? 'Sub S()' : 'Function F() As Integer'],
+					[2, 'tRy REM café 😀  '],
+					[3, 'While ready'],
+					[4, 'If stopRequested Then'],
+					[5, 'eXiT\tTrY'],
+					[4, 'Else'],
+					[5, 'Continue While'],
+					[4, 'End If'],
+					[3, 'End While'],
+					[3, isSub ? 'Return' : 'Return -1'],
+					[2, "cAtCh\t' opaque"],
+					[3, 'Try'],
+					[4, isSub ? 'Exit Sub' : 'Exit Function'],
+					[3, 'Finally'],
+					[4, "' inner cleanup"],
+					[3, 'End Try'],
+					[3, 'Exit Try'],
+					[2, 'fInAlLy'],
+					[3, ' \t'],
+					[3, 'For i = 1 To 2'],
+					[4, 'Continue For'],
+					[4, 'Exit For'],
+					[3, 'Next i'],
+					[3, 'Do'],
+					[4, 'Exit Do'],
+					[3, 'Loop'],
+					[3, 'While True'],
+					[4, 'Exit While'],
+					[3, 'End While'],
+					[3, 'Try'],
+					[4, 'Exit Try'],
+					[3, 'Catch'],
+					[4, 'Exit Try'],
+					[3, 'End Try'],
+					[2, "eNd\tTrY ' tail  "],
+					[2, 'If ready Then'],
+					[3, 'Try'],
+					[3, 'Catch'],
+					[3, 'End Try'],
+					[2, 'Else'],
+					[3, 'Try'],
+					[3, 'Finally'],
+					[3, 'End Try'],
+					[2, 'End If'],
+					[2, isSub ? 'Return' : 'Return 0'],
+					[1, isSub ? 'End Sub' : 'End Function'],
+					[0, 'End ' + parent]
+				];
+				const join = (lines: string[]) => '\uFEFF' + lines.map((line, i) => line + (i < lines.length - 1 ? eols[i % eols.length]! : '')).join('');
+				const source = join(body.map(([, line]) => (line === ' \t' ? line : ' \t ' + line)));
+				const expected = join(body.map(([depth, line]) => (line === ' \t' ? line : indent.repeat(depth) + line)));
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	}
+});
+
+test('unsupported Try branches and transfers out of Finally roll back the whole document', () => {
+	const unsupported = [
+		'Try',
+		'Catch',
+		'Finally',
+		'End Try',
+		'Exit Try',
+		'Continue Try',
+		'Try\nEnd Try',
+		'Try\nCatch',
+		'Try\nFinally',
+		'Try\nCatch\nCatch\nEnd Try',
+		'Try\nFinally\nFinally\nEnd Try',
+		'Try\nFinally\nCatch\nEnd Try',
+		'Try extra\nCatch\nEnd Try',
+		'Try\nCatch ex\nEnd Try',
+		'Try\nCatch ex As Exception\nEnd Try',
+		'Try\nCatch When ready\nEnd Try',
+		'Try\nFinally extra\nEnd Try',
+		'Try\nCatch\nEnd Try extra',
+		'Try\nIf ready Then\nCatch\nEnd If\nEnd Try',
+		'Try\nWhile True\nFinally\nEnd While\nEnd Try',
+		'If ready Then\nTry\nCatch\nEnd If\nEnd Try',
+		'Try\nCatch\nElse\nEnd Try',
+		'Try\nFinally\nElseIf ready Then\nEnd Try',
+		'Try\nEnd Sub',
+		'Try\nEnd Function',
+		'Try\nEnd Module',
+		'Try\nCatch\nEnd While',
+		'Try\nCatch\nExit Try extra\nEnd Try',
+		'Try\nCatch\nContinue Try\nEnd Try',
+		'Try\nFinally\nExit Try\nEnd Try',
+		'Try\nFinally\nReturn\nEnd Try',
+		'Try\nFinally\nReturn 1\nEnd Try',
+		'Try\nFinally\nExit Sub\nEnd Try',
+		'Try\nFinally\nExit Function\nEnd Try',
+		'Try\nFinally\nIf ready Then\nExit Try\nEnd If\nEnd Try',
+		'Try\nFinally\nTry\nReturn\nCatch\nEnd Try\nEnd Try',
+		'Try\nFinally\nWhile True\nExit Try\nEnd While\nEnd Try',
+		'Try\nThrow\nCatch\nEnd Try',
+		'Try\nDim x = 1\nCatch\nEnd Try',
+		'Try\nvalue = 1\nFinally\nEnd Try',
+		'Try\nReturn <x/>\nCatch\nEnd Try',
+		'Try\nCatch : Return\nEnd Try',
+		'Try\nFinally\nCall Run()\nEnd Try',
+		'Try\nCatch\u2003\nEnd Try',
+		'Try _\nCatch\nEnd Try'
+	];
+	for (const [open, close, kind] of [
+		['While True', 'End While', 'While'],
+		['Do', 'Loop', 'Do'],
+		['For i = 1 To 2', 'Next', 'For']
+	]) {
+		for (const transfer of ['Exit', 'Continue']) unsupported.push(open + '\nTry\nFinally\n' + transfer + ' ' + kind + '\nEnd Try\n' + close);
+	}
+	for (const procedure of ['Sub S()', 'Function F() As Integer']) {
+		const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
+		for (const contents of unsupported) {
+			const source = '  Module M\n' + procedure + '\nTry\nCatch\nEnd Try\n' + contents + '\nEnd ' + end + '\nEnd Module';
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source, contents);
+		}
+	}
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		const source = '  ' + parent + ' M\nTry\nCatch\nEnd Try\nEnd ' + parent;
+		assert.equal(formatDocument(source), source);
+	}
+});
