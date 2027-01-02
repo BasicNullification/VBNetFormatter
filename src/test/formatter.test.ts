@@ -2331,6 +2331,111 @@ test('Literal-Boolean multiline If blocks preserve text and restore procedure in
 	}
 });
 
+test('While blocks share condition parsing and preserve mixed If/loop nesting', () => {
+	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const procedure of ['Sub S()', 'Function F() As Integer']) {
+				const isSub = procedure.startsWith('Sub');
+				const body: [number, string][] = [
+					[0, 'Friend ' + parent + ' [Sample]'],
+					[1, 'Private ' + procedure],
+					[2, "' before café 😀  "],
+					[2, 'wHiLe\tNot(Global.Flags.Ready(, fallback:=nested(1,))) OrElse count >= -1 REM loop  '],
+					[3, 'If ready Then'],
+					[4, 'While ([True])'],
+					[5, 'cOnTiNuE\tWhIlE REM inner'],
+					[5, 'Exit While'],
+					[4, 'End\tWhile'],
+					[3, 'ElseIf other Then'],
+					[4, 'Exit While'],
+					[3, 'Else'],
+					[4, 'While False'],
+					[4, 'End While'],
+					[4, isSub ? 'Return' : 'Return -1'],
+					[3, 'End If'],
+					[3, "' outer loop café 😀"],
+					[3, ' \t'],
+					[3, 'Continue While'],
+					[2, "eNd WhIlE\t' tail"],
+					[2, 'While root.Then()'],
+					[2, 'End While'],
+					[2, 'If True Then'],
+					[3, 'While getText(text:="café") Like "caf*"'],
+					[4, isSub ? 'Exit Sub' : 'Exit Function'],
+					[3, 'End While'],
+					[2, 'Else'],
+					[3, "' after loop"],
+					[2, 'End If'],
+					[2, isSub ? 'Return' : 'Return 0'],
+					[1, 'End ' + (isSub ? 'Sub' : 'Function')],
+					[0, 'End ' + parent]
+				];
+				const join = (lines: string[]) => '\uFEFF' + lines.map((line, i) => line + (i < lines.length - 1 ? eols[i % eols.length]! : '')).join('');
+				const source = join(body.map(([, line]) => (line === ' \t' ? line : ' \t ' + line)));
+				const expected = join(body.map(([depth, line]) => (line === ' \t' ? line : indent.repeat(depth) + line)));
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	}
+});
+
+test('malformed or unsupported While blocks roll back all tentative indentation', () => {
+	const unsupported = [
+		'End While',
+		'While',
+		'While True',
+		'While True\nEnd If',
+		'While True\nIf True Then\nEnd While\nEnd If',
+		'If True Then\nWhile True\nEnd If\nEnd While',
+		'While True\nElse\nEnd While',
+		'While True\nElseIf False Then\nEnd While',
+		'If True Then\nWhile True\nElse\nEnd While\nEnd If',
+		'While True Then\nEnd While',
+		'While True Return\nEnd While',
+		'While True : Return\nEnd While',
+		'While Nothing\nEnd While',
+		'While flag + 1\nEnd While',
+		'While ready(x:=)\nEnd While',
+		'While True\nEnd While extra',
+		'While True\nWend',
+		'While True\nEnd Sub',
+		'While True\nEnd Function',
+		'While True\nEnd Module',
+		'Exit While',
+		'Continue While',
+		'If True Then\nContinue While\nEnd If',
+		'While True\nEnd While\nExit While',
+		'While True\nContinue While extra\nEnd While',
+		'While True\nExit For\nEnd While',
+		'While True\nContinue Sub\nEnd While',
+		'While True\nDim x = 1\nEnd While',
+		'While True\nvalue = 1\nEnd While',
+		'While True\nCall Run()\nEnd While',
+		'While True\nDo\nLoop\nEnd While',
+		'While True\n#If DEBUG Then\n#End If\nEnd While',
+		'While True\nReturn <x/>\nEnd While',
+		'While True\nReturn $"text"\nEnd While',
+		'While True\nEnd\u2003While',
+		'While\u2003True\nEnd While',
+		'While True AndAlso\nFalse\nEnd While',
+		'While True _\nAndAlso False\nEnd While'
+	];
+	for (const procedure of ['Sub S()', 'Function F() As Integer']) {
+		const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
+		for (const contents of unsupported) {
+			const source = '  Module M\n' + procedure + '\nIf True Then\nEnd If\nWhile True\nEnd While\n' + contents + '\nEnd ' + end + '\nEnd Module';
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source, contents);
+		}
+	}
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		const source = '  ' + parent + ' M\nWhile True\nEnd While\nEnd ' + parent;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
 test('Unsupported or incomplete If blocks roll back the entire document', () => {
 	for (const contents of [
 		'End If',
