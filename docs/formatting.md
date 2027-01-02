@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Tokenizer reference](tokenizer.md)
 
-The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While, Do/Loop, For/Next, Try, With, Using and SyncLock subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported block or Try branch body adds one further level.
+The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While, Do/Loop, For/Next, Try, With, Using, SyncLock and Select Case subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported block or Try branch body adds one further level. Select Case adds a level for Case headers and a further level for their bodies.
 
 ## Comment-only Module blocks
 
@@ -212,7 +212,7 @@ Module Example
 End Module
 ```
 
-General conditions, single-line statements, labels and control-flow forms other than the supported If, While, Do/Loop, For/Next, Try, With, Using and SyncLock blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
+General conditions, single-line statements, labels and control-flow forms other than the supported If, While, Do/Loop, For/Next, Try, With, Using, SyncLock and Select Case blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
 
 ## While blocks
 
@@ -352,6 +352,33 @@ End Module
 The formatter checks syntax boundaries without resolving types, resource acquisition/disposal or locks. It does not establish IDisposable compatibility or reference-type/nullness requirements; see Microsoft's [Using behavior](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/using-statement#behavior) and [SyncLock rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/synclock-statement#rules). With's implicit leading-dot members, assignments and invocation statements remain outside the supported body subset, as do other new executable statements.
 
 Only leading indentation changes. Casing, literals, comments, inline/trailing spacing, blank-line whitespace, Unicode, BOM and physical EOLs remain exact. Unsupported headers/bodies, orphan or crossed boundaries, malformed branches/exits, missing terminators and premature procedure/container closure preserve the whole original document.
+
+## Select Case blocks
+
+Complete multiline `Select Case selector … End Select` blocks are accepted inside supported Subs and Functions, following Microsoft's [Select syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/select-case-statement#syntax). The opening Case keyword is required by this bounded subset. Selectors accept one existing indexed scalar or name operand: number/string/character/date/Boolean literals, supported names/member chains/calls/indexers, and their supported grouping/sign forms. Direct Nothing and general expressions remain excluded.
+
+A Case header accepts a comma-separated list of bounded operands, `lower To upper` ranges or symbolic comparisons using =, <>, <, <=, > and >=, optionally prefixed with Is. For example, `Case -1 To (+2), Is >= limit, 7`. These follow Microsoft's [case clause forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/select-case-statement#parts); Is here introduces a comparison rather than an object-reference test. A single Case Else may appear last, including as the only case. Empty selections and empty case bodies are accepted. Only comments and blank lines may occur before the first Case. Each header fits on one physical line, with ASCII word/number separation and contiguous compound comparison punctuation.
+
+Select and End Select align with the surrounding body. Case headers indent one level inside Select, and their contents indent one further level. Comments before the first Case align with case headers; comments after a Case align with its body. Nested selections and other supported blocks must close before the next Case or End Select; Else/ElseIf/Catch/Finally cannot cross an open selection. Closing a selection restores the enclosing depth.
+
+For example, with four-space indentation:
+
+```vb
+Module Example
+    Sub Run()
+        Select Case value
+            Case -1 To 2, Is >= limit
+                Exit Select
+            Case Else
+                Return
+        End Select
+    End Sub
+End Module
+```
+
+[Exit Select and nesting](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/select-case-statement#remarks) are supported within a case body, including through intervening supported blocks. Exit Select targets the nearest selection and cannot cross a Finally boundary; a selection created inside Finally may use its own local exit. Continue Select remains unsupported. Existing comments, Returns and other exits use the combined branch/body depth and retain their prior restrictions.
+
+Only leading indentation changes. Operand spelling, literals, clause order, operators, comments, other spacing, blank-line whitespace, Unicode, BOM and physical EOLs remain exact. No selector-type conversion, range ordering, duplicate/overlapping match detection, short-circuit evaluation or Option Compare behavior is evaluated. Unsupported expressions/statements, missing operands, malformed lists/ranges/comparisons, duplicate or nonfinal Case Else, orphan/crossed boundaries and premature closure preserve the entire original document. Omitted Case in the opening Select, inline bodies, labels and continuations remain excluded.
 
 ## Options and preservation
 

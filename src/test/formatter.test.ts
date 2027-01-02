@@ -8823,3 +8823,146 @@ test('unsupported With Using and SyncLock headers or crossed boundaries preserve
 		}
 	}
 });
+
+test('Select Case preserves clause lists, nested branches and enclosing indentation', () => {
+	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const isSub of [true, false]) {
+				const body: [number, string][] = [
+					[0, parent + ' M'],
+					[1, isSub ? 'Sub S()' : 'Function F() As Integer'],
+					[2, 'sElEcT\tCaSe (Global.Values.Get(, fallback:=nested(1,))) REM café 😀  '],
+					[3, "' before first case  "],
+					[3, 'cAsE -(-2) To (+2), Is >= limits.End(2), = 7, <> 8, < 9, <= 10, > 11'],
+					[4, 'With resource'],
+					[5, 'If ready Then'],
+					[6, 'eXiT\tSeLeCt'],
+					[5, 'End If'],
+					[4, 'End With'],
+					[4, 'While ready'],
+					[5, 'Continue While'],
+					[5, 'Exit Select'],
+					[4, 'End While'],
+					[4, 'Try'],
+					[5, 'Exit Try'],
+					[4, 'Catch'],
+					[5, 'Select Case True'],
+					[6, 'Case (True), False'],
+					[7, 'Exit Select'],
+					[5, 'End Select'],
+					[4, 'Finally'],
+					[5, 'Select Case "café"'],
+					[6, 'Case "a" To "z"'],
+					[7, 'Exit Select'],
+					[5, 'End Select'],
+					[4, 'End Try'],
+					[3, 'Case "x"c, #1/1/2026#, [True], root.Then'],
+					[4, ' \t'],
+					[3, "Case Else ' last"],
+					[4, isSub ? 'Return' : 'Return -1'],
+					[2, "eNd\tSeLeCt ' tail  "],
+					[2, 'Select Case empty'],
+					[2, 'End Select'],
+					[2, 'If ready Then'],
+					[3, 'Select Case value'],
+					[4, 'Case Else'],
+					[5, isSub ? 'Exit Sub' : 'Exit Function'],
+					[3, 'End Select'],
+					[2, 'Else'],
+					[3, "' restored"],
+					[2, 'End If'],
+					[2, isSub ? 'Return' : 'Return 0'],
+					[1, isSub ? 'End Sub' : 'End Function'],
+					[0, 'End ' + parent]
+				];
+				const join = (lines: string[]) => '\uFEFF' + lines.map((line, i) => line + (i < lines.length - 1 ? eols[i % eols.length]! : '')).join('');
+				const source = join(body.map(([, line]) => (line === ' \t' ? line : ' \t ' + line)));
+				const expected = join(body.map(([depth, line]) => (line === ' \t' ? line : indent.repeat(depth) + line)));
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	}
+	for (const value of ['(-1)', '"x"c', '#1/1/2026#']) {
+		const source = '  Module M\nSub S()\nSelect Case ' + value + '\nCase ' + value + '\nExit Select\nEnd Select\nEnd Sub\nEnd Module';
+		const expected = 'Module M\n    Sub S()\n        Select Case ' + value + '\n            Case ' + value + '\n                Exit Select\n        End Select\n    End Sub\nEnd Module';
+		assert.equal(formatDocument(source), expected);
+	}
+});
+
+test('malformed Select Case and invalid branch transfers roll back the complete document', () => {
+	const unsupported = [
+		'Select',
+		'Select Case',
+		'Select value\nEnd Select',
+		'End Select',
+		'Case 1',
+		'Case Else',
+		'Exit Select',
+		'Select Case value',
+		'Select Case value\nCase',
+		'Select Case value\nReturn\nEnd Select',
+		'Select Case value\nWhile True\nEnd While\nEnd Select',
+		'Select Case value\nSelect Case other\nEnd Select\nEnd Select',
+		'Select Case value\nExit Select\nEnd Select',
+		'Select Case value\nCase Else\nCase 1\nEnd Select',
+		'Select Case value\nCase Else\nCase Else\nEnd Select',
+		'Select Case value\nCase 1\nIf ready Then\nCase 2\nEnd If\nEnd Select',
+		'If ready Then\nSelect Case value\nCase 1\nEnd If\nEnd Select',
+		'Select Case value\nCase 1\nEnd Sub',
+		'Select Case value\nEnd Function',
+		'Select Case value\nCase 1\nElse\nEnd Select',
+		'Select Case value\nCase 1\nCatch\nEnd Select',
+		'Select Case value\nCase 1\nContinue Select\nEnd Select',
+		'Select Case value\nCase 1\nTry\nFinally\nExit Select\nEnd Try\nEnd Select',
+		'Try\nFinally\nSelect Case value\nCase 1\nExit Try\nEnd Select\nEnd Try',
+		'Select Case value\nCase 1\nvalue = 1\nEnd Select',
+		'Select Case value\nCase 1\nReturn <x/>\nEnd Select',
+		'Select Case value\nCase 1\nEnd Select extra'
+	];
+	for (const value of ['Nothing', 'value + 1', 'value Then', 'getValue().child', 'ready(x:=)', 'value _', 'value : Return', '\u2003value']) unsupported.push('Select Case ' + value + '\nEnd Select');
+	for (const clause of [
+		',1',
+		'1,',
+		'1,,2',
+		'1 To',
+		'To 2',
+		'1 To 2 To 3',
+		'Is',
+		'IsNot 1',
+		'Is 1',
+		'Is >',
+		'Is > 1 To 2',
+		'< = 1',
+		'1 + 2',
+		'Nothing',
+		'Else, 1',
+		'Else extra',
+		'True Then',
+		'1 : Return',
+		'1To 2',
+		'1,2Else',
+		'ready(x:=)',
+		'\u20031'
+	])
+		unsupported.push('Select Case value\nCase ' + clause + '\nEnd Select');
+	for (const isSub of [true, false]) {
+		for (const contents of unsupported) {
+			const source =
+				'  Module M\n' +
+				(isSub ? 'Sub S()' : 'Function F() As Integer') +
+				'\nSelect Case value\nCase 1\nEnd Select\n' +
+				contents +
+				'\n' +
+				(isSub ? 'End Sub' : 'End Function') +
+				'\nEnd Module';
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source, contents);
+		}
+	}
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		const source = '  ' + parent + ' M\nSelect Case value\nCase 1\nEnd Select\nEnd ' + parent;
+		assert.equal(formatDocument(source), source);
+	}
+});

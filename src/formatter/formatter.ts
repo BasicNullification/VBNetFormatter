@@ -36,7 +36,11 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		| { kind: 'for'; counter: string }
 		| { kind: 'try'; phase: 'try' | 'catch' | 'finally' }
 		| { kind: 'with' | 'using' | 'synclock' }
+		| { kind: 'select'; phase: 'before' | 'case' | 'else' }
 	)[] = [];
+	// Each selection with an active Case adds a second body level beyond its block.
+	let caseBodies = 0;
+	const bodyDepth = () => 2 + blocks.length + caseBodies;
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -47,17 +51,28 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (content.length === 0) continue; // Keep blank-line whitespace exactly.
 		if (content[0]!.kind === 'comment') {
 			if (state === 'module' || state === 'sub' || state === 'function' || state === 'class' || state === 'structure')
-				parts[index] = indent.repeat((state === 'sub' || state === 'function' ? 2 : 1) + blocks.length) + line.replace(/^[ \t]*/, '');
+				parts[index] = indent.repeat(state === 'sub' || state === 'function' ? bodyDepth() : 1) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 
 		// A trailing comment is opaque; nothing else may follow the statement.
 		if (content.at(-1)?.kind === 'comment') content.pop();
+		const pendingSelect = blocks.at(-1);
+		if (
+			pendingSelect?.kind === 'select' &&
+			pendingSelect.phase === 'before' &&
+			!(
+				content[0]?.kind === 'word' &&
+				(content[0].text.toLowerCase() === 'case' ||
+					(content[0].text.toLowerCase() === 'end' && content.length === 2 && content[1]?.kind === 'word' && content[1].text.toLowerCase() === 'select'))
+			)
+		)
+			return source;
 		if (content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'else') {
 			const block = blocks.at(-1);
 			if (block?.kind !== 'if' || block.hasElse) return source;
 			block.hasElse = true;
-			parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+			parts[index] = indent.repeat(bodyDepth() - 1) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if (content.length === 1 && content[0]!.kind === 'word' && ['try', 'catch', 'finally'].includes(content[0]!.text.toLowerCase())) {
@@ -70,12 +85,12 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				if (block?.kind !== 'try' || block.phase === 'finally' || (keyword === 'catch' && block.phase === 'catch')) return source;
 				block.phase = keyword === 'catch' ? 'catch' : 'finally';
 			}
-			parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+			parts[index] = indent.repeat(bodyDepth() - 1) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if (state === 'sub' && content.length === 1 && content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'return') {
 			if (blocks.some((block) => block.kind === 'try' && block.phase === 'finally')) return source;
-			parts[index] = indent.repeat(2 + blocks.length) + line.replace(/^[ \t]*/, '');
+			parts[index] = indent.repeat(bodyDepth()) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if (
@@ -106,7 +121,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					return source;
 			}
 			blocks.pop();
-			parts[index] = indent.repeat(2 + blocks.length) + line.replace(/^[ \t]*/, '');
+			parts[index] = indent.repeat(bodyDepth()) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if (content.length === 1 && content[0]!.kind === 'word' && ['do', 'loop'].includes(content[0]!.text.toLowerCase())) {
@@ -117,13 +132,25 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				if (blocks.at(-1)?.kind !== 'do') return source;
 				blocks.pop();
 			}
-			parts[index] = indent.repeat((opening ? 1 : 2) + blocks.length) + line.replace(/^[ \t]*/, '');
+			parts[index] = indent.repeat(bodyDepth() - (opening ? 1 : 0)) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if (content.length < 2 || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
-		if (first === 'if' || first === 'elseif' || first === 'while' || first === 'do' || first === 'loop' || first === 'for' || first === 'with' || first === 'using' || first === 'synclock') {
+		if (
+			first === 'if' ||
+			first === 'elseif' ||
+			first === 'while' ||
+			first === 'do' ||
+			first === 'loop' ||
+			first === 'for' ||
+			first === 'with' ||
+			first === 'using' ||
+			first === 'synclock' ||
+			first === 'select' ||
+			first === 'case'
+		) {
 			const block = blocks.at(-1);
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && (block?.kind !== 'if' || block.hasElse))) return source;
 			const doCondition = first === 'do' || first === 'loop';
@@ -193,7 +220,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				}
 			}
 			const expressionBlock = first === 'with' || first === 'using' || first === 'synclock';
-			if (first === 'for' || expressionBlock) {
+			if (first === 'for' || expressionBlock || first === 'select' || first === 'case') {
 				if (
 					content.some(
 						(token, i) => i > 0 && token.kind === 'word' && ['word', 'number'].includes(content[i - 1]!.kind) && token.offset === content[i - 1]!.offset + content[i - 1]!.text.length
@@ -201,11 +228,49 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				)
 					return source;
 			}
+			if (first === 'select' || first === 'case') {
+				let position = first === 'select' ? 2 : 1;
+				if (first === 'select') {
+					if (second.kind !== 'word' || second.text.toLowerCase() !== 'case') return source;
+					const value = operands[position];
+					if (!value || value.kind === 'nothing' || value.end !== content.length) return source;
+					blocks.push({ kind: 'select', phase: 'before' });
+				} else {
+					if (block?.kind !== 'select' || block.phase === 'else') return source;
+					const firstCase = block.phase === 'before';
+					if (second.kind === 'word' && second.text.toLowerCase() === 'else') {
+						if (content.length !== 2) return source;
+						block.phase = 'else';
+					} else {
+						while (position < content.length) {
+							const is = content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'is';
+							if (is) position++;
+							const comparison = comparisonLength(position);
+							if (is && comparison === 0) return source;
+							position += comparison;
+							const value = operands[position];
+							if (!value || value.kind === 'nothing') return source;
+							position = value.end;
+							if (comparison === 0 && content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'to') {
+								const upper = operands[++position];
+								if (!upper || upper.kind === 'nothing') return source;
+								position = upper.end;
+							}
+							if (position === content.length) break;
+							if (content[position]?.kind !== 'other' || content[position]!.text !== ',' || ++position === content.length) return source;
+						}
+						block.phase = 'case';
+					}
+					if (firstCase) caseBodies++;
+				}
+				parts[index] = indent.repeat(bodyDepth() - 1) + line.replace(/^[ \t]*/, '');
+				continue;
+			}
 			if (expressionBlock) {
 				const value = operands[1];
 				if (value?.kind !== 'identifier' || value.end !== content.length) return source;
 				blocks.push({ kind: first });
-				parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+				parts[index] = indent.repeat(bodyDepth() - 1) + line.replace(/^[ \t]*/, '');
 				continue;
 			}
 			if (first === 'for') {
@@ -231,7 +296,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				}
 				if (position !== content.length) return source;
 				blocks.push({ kind: 'for', counter: second.text.replace(/^\[|\]$/g, '').toLowerCase() });
-				parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+				parts[index] = indent.repeat(bodyDepth() - 1) + line.replace(/^[ \t]*/, '');
 				continue;
 			}
 			const groups = [{ hasComparison: false, hasAtomicComparison: false, hasIdentifier: false, containsIdentifier: false }];
@@ -352,17 +417,18 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			else if (first === 'while') blocks.push({ kind: 'while' });
 			else if (first === 'do') blocks.push({ kind: 'do', preTest: true });
 			else if (first === 'loop') blocks.pop();
-			parts[index] = indent.repeat((first === 'loop' ? 2 : 1) + blocks.length) + line.replace(/^[ \t]*/, '');
+			parts[index] = indent.repeat(bodyDepth() - (first === 'loop' ? 0 : 1)) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 6) || second.offset === content[0]!.offset + content[0]!.text.length) return source;
 		const isName = (second.kind === 'word' || second.kind === 'bracketedIdentifier') && second.text !== '_';
 		let level = 0;
-		if (first === 'end' && content.length === 2 && second.kind === 'word' && ['if', 'while', 'try', 'with', 'using', 'synclock'].includes(second.text.toLowerCase())) {
+		if (first === 'end' && content.length === 2 && second.kind === 'word' && ['if', 'while', 'try', 'with', 'using', 'synclock', 'select'].includes(second.text.toLowerCase())) {
 			const block = blocks.at(-1);
 			if (block?.kind !== second.text.toLowerCase() || (block.kind === 'try' && block.phase === 'try')) return source;
+			if (block.kind === 'select' && block.phase !== 'before') caseBodies--;
 			blocks.pop();
-			level = 2 + blocks.length;
+			level = bodyDepth();
 		} else if (blocks.length > 0 && first === 'end') {
 			return source; // A procedure cannot close while a control-flow block is still open.
 		} else if (state === 'before' && first === 'module' && content.length === 2 && isName) {
@@ -417,12 +483,12 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				(content.length === 3 && second.kind === 'other' && ['+', '-'].includes(second.text) && content[2]!.kind === 'number'))
 		) {
 			if (blocks.some((block) => block.kind === 'try' && block.phase === 'finally')) return source;
-			level = 2 + blocks.length;
+			level = bodyDepth();
 		} else if (
 			['exit', 'continue'].includes(first) &&
 			content.length === 2 &&
 			second.kind === 'word' &&
-			(['while', 'do', 'for'].includes(second.text.toLowerCase()) || (first === 'exit' && second.text.toLowerCase() === 'try'))
+			(['while', 'do', 'for'].includes(second.text.toLowerCase()) || (first === 'exit' && ['try', 'select'].includes(second.text.toLowerCase())))
 		) {
 			let target = blocks.length - 1;
 			for (; target >= 0; target--) {
@@ -431,10 +497,10 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				if (block.kind === second.text.toLowerCase()) break;
 			}
 			if (target < 0) return source;
-			level = 2 + blocks.length;
+			level = bodyDepth();
 		} else if (first === 'exit' && content.length === 2 && second.kind === 'word' && (state === 'sub' || state === 'function') && second.text.toLowerCase() === state) {
 			if (blocks.some((block) => block.kind === 'try' && block.phase === 'finally')) return source;
-			level = 2 + blocks.length;
+			level = bodyDepth();
 		} else if (state === 'sub' && first === 'end' && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'sub') {
 			state = subParent;
 			level = 1;
