@@ -8689,3 +8689,137 @@ test('unsupported Try branches and transfers out of Finally roll back the whole 
 		assert.equal(formatDocument(source), source);
 	}
 });
+
+test('With Using and SyncLock share bounded headers and preserve mixed nesting', () => {
+	const kinds = ['With', 'Using', 'SyncLock'];
+	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const isSub of [true, false]) {
+				for (let i = 0; i < kinds.length; i++) {
+					const outer = kinds[i]!;
+					const middle = kinds[(i + 1) % kinds.length]!;
+					const inner = kinds[(i + 2) % kinds.length]!;
+					const body: [number, string][] = [
+						[0, parent + ' M'],
+						[1, isSub ? 'Sub S()' : 'Function F() As Integer'],
+						[2, outer.toLowerCase() + '\t(Global.Factory.Get(, fallback:=nested(1,))) REM café 😀  '],
+						[3, "' body  "],
+						[3, ' \t'],
+						[3, 'If ready Then'],
+						[4, middle + ' root.Then'],
+						[5, inner + ' [True]'],
+						[6, isSub ? 'Return' : 'Return -1'],
+						[5, 'eNd\t' + inner.toLowerCase()],
+						[4, 'End ' + middle],
+						[3, 'Else'],
+						[4, isSub ? 'Exit Sub' : 'Exit Function'],
+						[3, 'End If'],
+						[3, 'Try'],
+						[4, 'Exit Try'],
+						[3, 'Finally'],
+						[4, outer + ' (café.resource)'],
+						[5, 'Do'],
+						[6, 'Exit Do'],
+						[5, 'Loop'],
+						[4, 'End ' + outer],
+						[3, 'End Try'],
+						[2, 'End ' + outer + " ' tail  "],
+						[2, 'While ready'],
+						[3, outer + ' current'],
+						[4, 'Continue While'],
+						[4, 'Exit While'],
+						[3, 'End ' + outer],
+						[2, 'End While'],
+						[2, outer + ' empty'],
+						[2, 'End ' + outer],
+						[2, isSub ? 'Return' : 'Return 0'],
+						[1, isSub ? 'End Sub' : 'End Function'],
+						[0, 'End ' + parent]
+					];
+					const join = (lines: string[]) => '\uFEFF' + lines.map((line, i) => line + (i < lines.length - 1 ? eols[i % eols.length]! : '')).join('');
+					const source = join(body.map(([, line]) => (line === ' \t' ? line : ' \t ' + line)));
+					const expected = join(body.map(([depth, line]) => (line === ' \t' ? line : indent.repeat(depth) + line)));
+					assert.equal(formatDocument(source, options), expected);
+					assert.equal(formatDocument(expected, options), expected);
+				}
+			}
+		}
+	}
+});
+
+test('unsupported With Using and SyncLock headers or crossed boundaries preserve the document', () => {
+	for (const kind of ['With', 'Using', 'SyncLock']) {
+		const end = 'End ' + kind;
+		const unsupported = [kind, end, kind + ' resource', kind + ' resource\nEnd Sub', kind + ' resource\nEnd Function', kind + ' resource\nEnd Module'];
+		for (const header of [
+			'',
+			'True',
+			'Nothing',
+			'1',
+			'"text"',
+			'New Resource()',
+			'resource + other',
+			'resource = other',
+			'resource, other',
+			'resource As Resource',
+			'resource As New Resource()',
+			'getValue(x:=)',
+			'getValue(1value)',
+			'getValue().child',
+			'resource Then',
+			'resource : Return',
+			'.child',
+			'resource _',
+			'\u2003resource'
+		]) {
+			unsupported.push(kind + ' ' + header + '\n' + end);
+		}
+		for (const body of [
+			'Else',
+			'ElseIf ready Then',
+			'Catch',
+			'Finally',
+			'End If',
+			'End While',
+			'End Try',
+			'Exit ' + kind,
+			'Continue ' + kind,
+			'.Value = 1',
+			'Dim x = 1',
+			'value = 1',
+			'Call Run()',
+			'Return <x/>'
+		]) {
+			unsupported.push(kind + ' resource\n' + body + '\n' + end);
+		}
+		for (const nested of ['If ready Then', 'While True', 'Try', 'Do', 'For i = 1 To 2']) unsupported.push(kind + ' resource\n' + nested + '\n' + end);
+		for (const other of ['With', 'Using', 'SyncLock'].filter((other) => other !== kind)) unsupported.push(kind + ' resource\nEnd ' + other);
+		unsupported.push('If ready Then\n' + kind + ' resource\nEnd If\n' + end);
+		unsupported.push('Try\n' + kind + ' resource\nFinally\n' + end + '\nEnd Try');
+		unsupported.push('Try\nFinally\n' + kind + ' resource\nExit Try\n' + end + '\nEnd Try');
+		for (const isSub of [true, false]) {
+			unsupported.push('Try\nFinally\n' + kind + ' resource\n' + (isSub ? 'Return' : 'Return 1') + '\n' + end + '\nEnd Try');
+			for (const contents of unsupported) {
+				const source =
+					'  Module M\n' +
+					(isSub ? 'Sub S()' : 'Function F() As Integer') +
+					'\n' +
+					kind +
+					' resource\n' +
+					end +
+					'\n' +
+					contents +
+					'\n' +
+					(isSub ? 'End Sub' : 'End Function') +
+					'\nEnd Module';
+				for (const options of indentationOptions) assert.equal(formatDocument(source, options), source, contents);
+			}
+		}
+		for (const parent of ['Module', 'Class', 'Structure']) {
+			const source = '  ' + parent + ' M\n' + kind + ' resource\n' + end + '\nEnd ' + parent;
+			assert.equal(formatDocument(source), source);
+		}
+	}
+});

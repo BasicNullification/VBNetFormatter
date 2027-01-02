@@ -29,8 +29,14 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
 	let functionParent: 'module' | 'class' | 'structure' = 'module';
-	const blocks: ({ kind: 'if'; hasElse: boolean } | { kind: 'while' } | { kind: 'do'; preTest: boolean } | { kind: 'for'; counter: string } | { kind: 'try'; phase: 'try' | 'catch' | 'finally' })[] =
-		[];
+	const blocks: (
+		| { kind: 'if'; hasElse: boolean }
+		| { kind: 'while' }
+		| { kind: 'do'; preTest: boolean }
+		| { kind: 'for'; counter: string }
+		| { kind: 'try'; phase: 'try' | 'catch' | 'finally' }
+		| { kind: 'with' | 'using' | 'synclock' }
+	)[] = [];
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -117,7 +123,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (content.length < 2 || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
-		if (first === 'if' || first === 'elseif' || first === 'while' || first === 'do' || first === 'loop' || first === 'for') {
+		if (first === 'if' || first === 'elseif' || first === 'while' || first === 'do' || first === 'loop' || first === 'for' || first === 'with' || first === 'using' || first === 'synclock') {
 			const block = blocks.at(-1);
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && (block?.kind !== 'if' || block.hasElse))) return source;
 			const doCondition = first === 'do' || first === 'loop';
@@ -186,14 +192,24 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 					}
 				}
 			}
-			if (first === 'for') {
-				if (second.kind !== 'bracketedIdentifier' && (second.kind !== 'word' || conditionKeywords.has(second.text.toLowerCase()) || /^\p{Pc}$/u.test(second.text))) return source;
+			const expressionBlock = first === 'with' || first === 'using' || first === 'synclock';
+			if (first === 'for' || expressionBlock) {
 				if (
 					content.some(
 						(token, i) => i > 0 && token.kind === 'word' && ['word', 'number'].includes(content[i - 1]!.kind) && token.offset === content[i - 1]!.offset + content[i - 1]!.text.length
 					)
 				)
 					return source;
+			}
+			if (expressionBlock) {
+				const value = operands[1];
+				if (value?.kind !== 'identifier' || value.end !== content.length) return source;
+				blocks.push({ kind: first });
+				parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+				continue;
+			}
+			if (first === 'for') {
+				if (second.kind !== 'bracketedIdentifier' && (second.kind !== 'word' || conditionKeywords.has(second.text.toLowerCase()) || /^\p{Pc}$/u.test(second.text))) return source;
 				let position = 2;
 				if (content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'as') {
 					const type = content[++position];
@@ -342,7 +358,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 6) || second.offset === content[0]!.offset + content[0]!.text.length) return source;
 		const isName = (second.kind === 'word' || second.kind === 'bracketedIdentifier') && second.text !== '_';
 		let level = 0;
-		if (first === 'end' && content.length === 2 && second.kind === 'word' && ['if', 'while', 'try'].includes(second.text.toLowerCase())) {
+		if (first === 'end' && content.length === 2 && second.kind === 'word' && ['if', 'while', 'try', 'with', 'using', 'synclock'].includes(second.text.toLowerCase())) {
 			const block = blocks.at(-1);
 			if (block?.kind !== second.text.toLowerCase() || (block.kind === 'try' && block.phase === 'try')) return source;
 			blocks.pop();
