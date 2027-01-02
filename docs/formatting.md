@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Tokenizer reference](tokenizer.md)
 
-The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While, Do/Loop and For/Next subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported If, While, Do or For body adds one further level.
+The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While, Do/Loop, For/Next and Try subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported If, While, Do, For or Try branch body adds one further level.
 
 ## Comment-only Module blocks
 
@@ -212,7 +212,7 @@ Module Example
 End Module
 ```
 
-General conditions, single-line statements, labels and control-flow forms other than the supported If, While, Do/Loop and For/Next blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
+General conditions, single-line statements, labels and control-flow forms other than the supported If, While, Do/Loop, For/Next and Try blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
 
 ## While blocks
 
@@ -237,7 +237,7 @@ Module Example
 End Module
 ```
 
-The bounded [Exit While and Continue While forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/while-end-while-statement#exit-while) are accepted anywhere inside an enclosing While, including nested If branches. Outside a While they preserve the whole document. Existing bare Sub Returns, literal Function Returns and matching Exit Sub/Exit Function statements remain supported at the combined If/While/Do depth; this formatter does not execute loops or validate return/condition types.
+The bounded [Exit While and Continue While forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/while-end-while-statement#exit-while) are accepted anywhere inside an enclosing While, including nested If branches. Outside a While they preserve the whole document. Existing bare Sub Returns, literal Function Returns and matching Exit Sub/Exit Function statements remain supported at the combined supported-block depth; this formatter does not execute loops or validate return/condition types.
 
 Only leading indentation changes. All keyword casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and physical line endings remain exact. Missing/crossed boundaries, malformed branches, unsupported conditions or body statements, and a procedure/container closing with open blocks preserve the entire original document. For Each, legacy Wend, standalone declarations, assignments, invocation statements, inline bodies and multiline conditions remain unsupported.
 
@@ -296,6 +296,33 @@ End Module
 ```
 
 Only leading indentation changes; keyword/name spelling, literals, spacing, comments, blank-line whitespace, Unicode, BOM and physical EOLs remain exact. Missing/mismatched Next, crossed block boundaries, orphan branches/exits, malformed headers, unsupported body statements and premature procedure/container closure preserve the entire original document. For Each, multi-counter Next, user-defined/qualified counter types, standalone declarations, assignments and invocation statements remain unsupported. The formatter performs no loop execution or compiler validation, including uniqueness checks for nested counter declarations.
+
+## Try/Catch/Finally blocks
+
+Complete multiline Try blocks accept one bare Catch, one Finally, or a bare Catch followed by Finally, ending with End Try. This bounded subset follows Microsoft's [Try syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/try-catch-finally-statement#syntax) and [Finally requirements](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/try-catch-finally-statement#finally-block). At least one Catch or Finally is required. A bare Catch catches all exceptions, so another Catch after it is rejected. Catch after Finally, duplicate Finally and branch transitions across an open nested block are also rejected.
+
+Try, Catch, Finally and End Try align at the surrounding body depth; each branch's contents add one level. Empty branches and nesting in either direction with supported If/loop/Try blocks are accepted. Comments and existing supported procedure statements follow the combined block depth. For example, with four-space indentation:
+
+```vb
+Module Example
+    Sub Run()
+        Try
+            If stopRequested Then
+                Exit Try
+            End If
+        Catch
+            Exit Try
+        Finally
+            ' cleanup
+        End Try
+        Return
+    End Sub
+End Module
+```
+
+[Exit Try](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/try-catch-finally-statement#parts) requires an enclosing Try or Catch branch. Existing Return, Exit Sub/Function and loop exits remain supported, subject to the [Finally transfer restriction](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/try-catch-finally-statement#finally-block): a transfer cannot leave any enclosing Finally. A loop or nested Try created inside Finally may use its own local exits; an exit targeting a loop outside that Finally preserves the whole document. Continue Try is unsupported. This is structural validation, without exception binding, reachability analysis or execution.
+
+Only leading indentation changes; comments, literals, casing, other spacing, blank-line whitespace, Unicode, BOM and physical EOLs remain exact. Missing/crossed boundaries, orphan or malformed branches/exits, unsupported statements and premature procedure/container closure preserve the entire original document. Exception-variable/type declarations, Catch When filters, Throw/rethrow, On Error and broader exception-handling syntax remain unsupported.
 
 ## Options and preservation
 
