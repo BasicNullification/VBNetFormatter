@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Tokenizer reference](tokenizer.md)
 
-The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While and Do/Loop subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported If, While or Do body adds one further level.
+The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While, Do/Loop and For/Next subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported If, While, Do or For body adds one further level.
 
 ## Comment-only Module blocks
 
@@ -212,7 +212,7 @@ Module Example
 End Module
 ```
 
-General conditions, single-line statements, labels and control-flow forms other than the supported If, While and Do/Loop blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
+General conditions, single-line statements, labels and control-flow forms other than the supported If, While, Do/Loop and For/Next blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
 
 ## While blocks
 
@@ -239,7 +239,7 @@ End Module
 
 The bounded [Exit While and Continue While forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/while-end-while-statement#exit-while) are accepted anywhere inside an enclosing While, including nested If branches. Outside a While they preserve the whole document. Existing bare Sub Returns, literal Function Returns and matching Exit Sub/Exit Function statements remain supported at the combined If/While/Do depth; this formatter does not execute loops or validate return/condition types.
 
-Only leading indentation changes. All keyword casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and physical line endings remain exact. Missing/crossed boundaries, malformed branches, unsupported conditions or body statements, and a procedure/container closing with open blocks preserve the entire original document. For/Next, legacy Wend, declarations, assignments, invocation statements, inline bodies and multiline conditions remain unsupported.
+Only leading indentation changes. All keyword casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and physical line endings remain exact. Missing/crossed boundaries, malformed branches, unsupported conditions or body statements, and a procedure/container closing with open blocks preserve the entire original document. For Each, legacy Wend, standalone declarations, assignments, invocation statements, inline bodies and multiline conditions remain unsupported.
 
 ## Do/Loop blocks
 
@@ -266,7 +266,36 @@ End Module
 
 The [Continue Do and Exit Do forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/do-loop-statement#syntax) require an enclosing Do, including through nested If or While blocks. Existing While exits likewise require an enclosing While. The formatter only checks that the requested enclosing loop kind exists; it does not execute control flow. Microsoft describes the innermost-Do exit behavior in [Exit Do](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/do-loop-statement#exit-do).
 
-Only leading indentation changes; casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and each physical EOL remain exact. Conditions at both ends, missing conditions/terminators, crossed blocks, orphan exits or branches, unsupported statements and premature procedure/container closure preserve the whole original document. For/Next, declarations, assignments, invocation statements and broader expression syntax remain unsupported.
+Only leading indentation changes; casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and each physical EOL remain exact. Conditions at both ends, missing conditions/terminators, crossed blocks, orphan exits or branches, unsupported statements and premature procedure/container closure preserve the whole original document. For Each, standalone declarations, assignments, invocation statements and broader expression syntax remain unsupported.
+
+## For/Next blocks
+
+A bounded numeric `For counter [As numericType] = start To end [Step step]` header and matching `Next [counter]` are accepted inside supported Subs and Functions, following Microsoft's [For syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/for-next-statement#syntax). The counter must be a simple ordinary or bracketed name, with the same conservative keyword/Unicode boundaries as condition names. Optional type keywords are Byte, SByte, Short, UShort, Integer, UInteger, Long, ULong, Decimal, Single and Double. Other type forms, member/index counters and type-character suffixes remain excluded.
+
+Start, end and Step each accept an existing indexed number or name operand: numeric literals with their supported signs/groups, simple or dotted names, or bounded calls/indexers, optionally grouped. Examples include `For i = -1 To (+2)`, `For [index] As Integer = 0 To limits.End(, fallback:=5) Step stride` and `For n As Double = 2 To 0 Step -.25`. Adjacent words/numbers require ASCII separation; punctuation boundaries may remain compact. General arithmetic, logical/comparison expressions, signed names, and direct Boolean/string/character/date/Nothing bounds remain unsupported. The formatter does not resolve operand types, numeric ranges, overloads, conversions or [Step behavior](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/for-next-statement#step-argument), including zero or negative values.
+
+Next closes only the top For block. A supplied counter must be a simple name matching that block after removing brackets and comparing lowercased spelling; casing/bracketing changes remain exact in source, as in `For [index] = 1 To 2` / `Next INDEX`. This is a lexical check without Unicode normalization, declaration lookup or alias resolution; uncertain name matches preserve the document. Bare Next is also supported. A counter list such as `Next inner, outer` remains excluded. Microsoft documents the corresponding counter requirement under [Counter Argument](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/for-next-statement#counter-argument).
+
+For and Next boundaries use the enclosing body depth, and contents add one level. Empty, successive and nested loops are supported, including both directions of nesting with If, While and Do. Existing comments, Returns and procedure exits follow the combined block depth. The bounded [Exit For and Continue For](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/for-next-statement#exit-for-and-continue-for) statements require an enclosing For, including through other supported blocks.
+
+For example, with four-space indentation:
+
+```vb
+Module Example
+    Sub Run()
+        For [index] As Integer = 1 To 3 Step 1
+            If skip Then
+                Continue For
+            Else
+                Exit For
+            End If
+        Next INDEX
+        Return
+    End Sub
+End Module
+```
+
+Only leading indentation changes; keyword/name spelling, literals, spacing, comments, blank-line whitespace, Unicode, BOM and physical EOLs remain exact. Missing/mismatched Next, crossed block boundaries, orphan branches/exits, malformed headers, unsupported body statements and premature procedure/container closure preserve the entire original document. For Each, multi-counter Next, user-defined/qualified counter types, standalone declarations, assignments and invocation statements remain unsupported. The formatter performs no loop execution or compiler validation, including uniqueness checks for nested counter declarations.
 
 ## Options and preservation
 

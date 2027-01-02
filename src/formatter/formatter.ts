@@ -29,7 +29,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
 	let functionParent: 'module' | 'class' | 'structure' = 'module';
-	const blocks: ({ kind: 'if'; hasElse: boolean } | { kind: 'while' } | { kind: 'do'; preTest: boolean })[] = [];
+	const blocks: ({ kind: 'if'; hasElse: boolean } | { kind: 'while' } | { kind: 'do'; preTest: boolean } | { kind: 'for'; counter: string })[] = [];
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -73,6 +73,21 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			)
 				return source;
 		}
+		if (content[0]!.kind === 'word' && content[0]!.text.toLowerCase() === 'next') {
+			const block = blocks.at(-1);
+			if (block?.kind !== 'for' || content.length > 2) return source;
+			if (content.length === 2) {
+				const name = content[1]!;
+				if (
+					(name.kind !== 'bracketedIdentifier' && (name.kind !== 'word' || conditionKeywords.has(name.text.toLowerCase()) || /^\p{Pc}$/u.test(name.text))) ||
+					name.text.replace(/^\[|\]$/g, '').toLowerCase() !== block.counter
+				)
+					return source;
+			}
+			blocks.pop();
+			parts[index] = indent.repeat(2 + blocks.length) + line.replace(/^[ \t]*/, '');
+			continue;
+		}
 		if (content.length === 1 && content[0]!.kind === 'word' && ['do', 'loop'].includes(content[0]!.text.toLowerCase())) {
 			if (state !== 'sub' && state !== 'function') return source;
 			const opening = content[0]!.text.toLowerCase() === 'do';
@@ -87,7 +102,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 		if (content.length < 2 || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
-		if (first === 'if' || first === 'elseif' || first === 'while' || first === 'do' || first === 'loop') {
+		if (first === 'if' || first === 'elseif' || first === 'while' || first === 'do' || first === 'loop' || first === 'for') {
 			const block = blocks.at(-1);
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && (block?.kind !== 'if' || block.hasElse))) return source;
 			const doCondition = first === 'do' || first === 'loop';
@@ -155,6 +170,38 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 						if (named) namedArgumentEnds[start] = end;
 					}
 				}
+			}
+			if (first === 'for') {
+				if (second.kind !== 'bracketedIdentifier' && (second.kind !== 'word' || conditionKeywords.has(second.text.toLowerCase()) || /^\p{Pc}$/u.test(second.text))) return source;
+				if (
+					content.some(
+						(token, i) => i > 0 && token.kind === 'word' && ['word', 'number'].includes(content[i - 1]!.kind) && token.offset === content[i - 1]!.offset + content[i - 1]!.text.length
+					)
+				)
+					return source;
+				let position = 2;
+				if (content[position]?.kind === 'word' && content[position]!.text.toLowerCase() === 'as') {
+					const type = content[++position];
+					if (type?.kind !== 'word' || !['byte', 'sbyte', 'short', 'ushort', 'integer', 'uinteger', 'long', 'ulong', 'decimal', 'single', 'double'].includes(type.text.toLowerCase()))
+						return source;
+					position++;
+				}
+				if (content[position]?.kind !== 'other' || content[position]!.text !== '=') return source;
+				position++;
+				for (const separator of ['to', 'step', undefined]) {
+					const value = operands[position];
+					if (!value || (value.kind !== 'number' && value.kind !== 'identifier')) return source;
+					position = value.end;
+					if (separator === 'step' && position === content.length) break;
+					if (separator !== undefined) {
+						if (content[position]?.kind !== 'word' || content[position]!.text.toLowerCase() !== separator) return source;
+						position++;
+					}
+				}
+				if (position !== content.length) return source;
+				blocks.push({ kind: 'for', counter: second.text.replace(/^\[|\]$/g, '').toLowerCase() });
+				parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+				continue;
 			}
 			const groups = [{ hasComparison: false, hasAtomicComparison: false, hasIdentifier: false, containsIdentifier: false }];
 			let position = doCondition ? 2 : 1;
@@ -342,7 +389,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			['exit', 'continue'].includes(first) &&
 			content.length === 2 &&
 			second.kind === 'word' &&
-			['while', 'do'].includes(second.text.toLowerCase()) &&
+			['while', 'do', 'for'].includes(second.text.toLowerCase()) &&
 			blocks.some((block) => block.kind === second.text.toLowerCase())
 		) {
 			level = 2 + blocks.length;
