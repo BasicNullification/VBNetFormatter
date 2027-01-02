@@ -29,7 +29,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 	let state: 'before' | 'module' | 'sub' | 'function' | 'class' | 'structure' | 'after' = 'before';
 	let subParent: 'module' | 'class' | 'structure' = 'module';
 	let functionParent: 'module' | 'class' | 'structure' = 'module';
-	const blocks: ({ kind: 'if'; hasElse: boolean } | { kind: 'while' })[] = [];
+	const blocks: ({ kind: 'if'; hasElse: boolean } | { kind: 'while' } | { kind: 'do'; preTest: boolean })[] = [];
 
 	for (let index = 0; index < parts.length; index += 2) {
 		const line = parts[index]!;
@@ -73,12 +73,26 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			)
 				return source;
 		}
+		if (content.length === 1 && content[0]!.kind === 'word' && ['do', 'loop'].includes(content[0]!.text.toLowerCase())) {
+			if (state !== 'sub' && state !== 'function') return source;
+			const opening = content[0]!.text.toLowerCase() === 'do';
+			if (opening) blocks.push({ kind: 'do', preTest: false });
+			else {
+				if (blocks.at(-1)?.kind !== 'do') return source;
+				blocks.pop();
+			}
+			parts[index] = indent.repeat((opening ? 1 : 2) + blocks.length) + line.replace(/^[ \t]*/, '');
+			continue;
+		}
 		if (content.length < 2 || content[0]!.kind !== 'word') return source;
 		const first = content[0]!.text.toLowerCase();
 		const second = content[1]!;
-		if (first === 'if' || first === 'elseif' || first === 'while') {
+		if (first === 'if' || first === 'elseif' || first === 'while' || first === 'do' || first === 'loop') {
 			const block = blocks.at(-1);
 			if ((state !== 'sub' && state !== 'function') || (first === 'elseif' && (block?.kind !== 'if' || block.hasElse))) return source;
+			const doCondition = first === 'do' || first === 'loop';
+			if (doCondition && (second.kind !== 'word' || !['while', 'until'].includes(second.text.toLowerCase()) || second.offset === content[0]!.offset + content[0]!.text.length)) return source;
+			if (first === 'loop' && (block?.kind !== 'do' || block.preTest)) return source;
 			const comparisonLength = (position: number): number => {
 				const token = content[position];
 				if (token?.kind !== 'other') return 0;
@@ -143,7 +157,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				}
 			}
 			const groups = [{ hasComparison: false, hasAtomicComparison: false, hasIdentifier: false, containsIdentifier: false }];
-			let position = 1;
+			let position = doCondition ? 2 : 1;
 			let expectOperand = true;
 			while (position < content.length) {
 				const token = content[position]!;
@@ -249,7 +263,7 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			}
 			if (expectOperand || groups.length !== 1) return source;
 			if (position < content.length) {
-				if (first === 'while') return source;
+				if (first !== 'if' && first !== 'elseif') return source;
 				const previous = content[position - 1]!;
 				const then = content[position++]!;
 				if (then.kind !== 'word' || then.text.toLowerCase() !== 'then' || ((previous.kind === 'word' || previous.kind === 'number') && then.offset === previous.offset + previous.text.length))
@@ -258,7 +272,9 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 			if (position !== content.length) return source;
 			if (first === 'if') blocks.push({ kind: 'if', hasElse: false });
 			else if (first === 'while') blocks.push({ kind: 'while' });
-			parts[index] = indent.repeat(1 + blocks.length) + line.replace(/^[ \t]*/, '');
+			else if (first === 'do') blocks.push({ kind: 'do', preTest: true });
+			else if (first === 'loop') blocks.pop();
+			parts[index] = indent.repeat((first === 'loop' ? 2 : 1) + blocks.length) + line.replace(/^[ \t]*/, '');
 			continue;
 		}
 		if ((content.length !== 2 && content.length !== 3 && content.length !== 4 && content.length !== 6) || second.offset === content[0]!.offset + content[0]!.text.length) return source;
@@ -322,7 +338,13 @@ export function formatDocument(source: string, options: FormatterOptions = defau
 				(content.length === 3 && second.kind === 'other' && ['+', '-'].includes(second.text) && content[2]!.kind === 'number'))
 		) {
 			level = 2 + blocks.length;
-		} else if (['exit', 'continue'].includes(first) && content.length === 2 && second.kind === 'word' && second.text.toLowerCase() === 'while' && blocks.some((block) => block.kind === 'while')) {
+		} else if (
+			['exit', 'continue'].includes(first) &&
+			content.length === 2 &&
+			second.kind === 'word' &&
+			['while', 'do'].includes(second.text.toLowerCase()) &&
+			blocks.some((block) => block.kind === second.text.toLowerCase())
+		) {
 			level = 2 + blocks.length;
 		} else if (first === 'exit' && content.length === 2 && second.kind === 'word' && (state === 'sub' || state === 'function') && second.text.toLowerCase() === state) {
 			level = 2 + blocks.length;

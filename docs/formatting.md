@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Tokenizer reference](tokenizer.md)
 
-The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If and While subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported If or While body adds one further level.
+The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While and Do/Loop subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported If, While or Do body adds one further level.
 
 ## Comment-only Module blocks
 
@@ -212,7 +212,7 @@ Module Example
 End Module
 ```
 
-General conditions, single-line statements, labels and control-flow forms other than the supported If and While blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
+General conditions, single-line statements, labels and control-flow forms other than the supported If, While and Do/Loop blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
 
 ## While blocks
 
@@ -237,9 +237,36 @@ Module Example
 End Module
 ```
 
-The bounded [Exit While and Continue While forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/while-end-while-statement#exit-while) are accepted anywhere inside an enclosing While, including nested If branches. Outside a While they preserve the whole document. Existing bare Sub Returns, literal Function Returns and matching Exit Sub/Exit Function statements remain supported at the combined If/While depth; this formatter does not execute loops or validate return/condition types.
+The bounded [Exit While and Continue While forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/while-end-while-statement#exit-while) are accepted anywhere inside an enclosing While, including nested If branches. Outside a While they preserve the whole document. Existing bare Sub Returns, literal Function Returns and matching Exit Sub/Exit Function statements remain supported at the combined If/While/Do depth; this formatter does not execute loops or validate return/condition types.
 
-Only leading indentation changes. All keyword casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and physical line endings remain exact. Missing/crossed boundaries, malformed branches, unsupported conditions or body statements, and a procedure/container closing with open blocks preserve the entire original document. Do/Loop, For/Next, legacy Wend, declarations, assignments, invocation statements, inline bodies and multiline conditions remain unsupported.
+Only leading indentation changes. All keyword casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and physical line endings remain exact. Missing/crossed boundaries, malformed branches, unsupported conditions or body statements, and a procedure/container closing with open blocks preserve the entire original document. For/Next, legacy Wend, declarations, assignments, invocation statements, inline bodies and multiline conditions remain unsupported.
+
+## Do/Loop blocks
+
+Complete multiline Do/Loop blocks are accepted in supported Subs and Functions, following Microsoft's [Do/Loop syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/do-loop-statement#syntax). Supported forms are `Do While condition … Loop`, `Do Until condition … Loop`, `Do … Loop While condition`, `Do … Loop Until condition` and unconditional `Do … Loop`. Here the ellipsis denotes separate body lines, not inline syntax. A condition may appear at only one end; supplying one requires a complete condition on the same physical line. The existing [bounded condition subset](#literal-boolean-multiline-if-blocks) is reused without interpreting values or changing evaluation order. Bare Nothing, general expressions, Then, inline bodies and continuations remain outside this subset.
+
+Do and Loop boundaries use the surrounding body depth; their contents receive one additional indentation level. Empty, sibling and nested loops are supported, including nesting in either direction with If and While. A Loop must close the immediately enclosing Do, and Else/ElseIf cannot cross an open loop. Comments and supported procedure statements use the combined block depth; after Loop the enclosing indentation is restored.
+
+For example, with four-space indentation:
+
+```vb
+Module Example
+    Sub Run()
+        Do
+            If ready Then
+                Exit Do
+            Else
+                Continue Do
+            End If
+        Loop Until finished(, fallback:=False)
+        Return
+    End Sub
+End Module
+```
+
+The [Continue Do and Exit Do forms](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/do-loop-statement#syntax) require an enclosing Do, including through nested If or While blocks. Existing While exits likewise require an enclosing While. The formatter only checks that the requested enclosing loop kind exists; it does not execute control flow. Microsoft describes the innermost-Do exit behavior in [Exit Do](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/do-loop-statement#exit-do).
+
+Only leading indentation changes; casing, inline/trailing spacing, blank-line whitespace, comments, literals, Unicode, BOM and each physical EOL remain exact. Conditions at both ends, missing conditions/terminators, crossed blocks, orphan exits or branches, unsupported statements and premature procedure/container closure preserve the whole original document. For/Next, declarations, assignments, invocation statements and broader expression syntax remain unsupported.
 
 ## Options and preservation
 
