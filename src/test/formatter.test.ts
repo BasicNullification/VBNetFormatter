@@ -2414,7 +2414,7 @@ test('malformed or unsupported While blocks roll back all tentative indentation'
 		'While True\nDim x = 1\nEnd While',
 		'While True\nvalue = 1\nEnd While',
 		'While True\nCall Run()\nEnd While',
-		'While True\nDo\nLoop\nEnd While',
+		'While True\nDo\nDim x = 1\nLoop\nEnd While',
 		'While True\n#If DEBUG Then\n#End If\nEnd While',
 		'While True\nReturn <x/>\nEnd While',
 		'While True\nReturn $"text"\nEnd While',
@@ -2432,6 +2432,130 @@ test('malformed or unsupported While blocks roll back all tentative indentation'
 	}
 	for (const parent of ['Module', 'Class', 'Structure']) {
 		const source = '  ' + parent + ' M\nWhile True\nEnd While\nEnd ' + parent;
+		assert.equal(formatDocument(source), source);
+	}
+});
+
+test('Do loops preserve all condition placements, nesting and surrounding indentation', () => {
+	const eols = ['\r\n', '\n', '\r', '\u2028', '\u2029'];
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		for (const options of indentationOptions) {
+			const indent = options.insertSpaces ? ' '.repeat(options.tabSize) : '\t';
+			for (const procedure of ['Sub S()', 'Function F() As Integer']) {
+				const isSub = procedure.startsWith('Sub');
+				const body: [number, string][] = [
+					[0, 'Friend ' + parent + ' [Sample]'],
+					[1, 'Private ' + procedure],
+					[2, 'dO\tWhIlE Not(Global.Flags.Ready(, fallback:=True)) REM café 😀  '],
+					[3, 'Do Until False'],
+					[4, 'If ready Then'],
+					[5, 'cOnTiNuE\tDo REM inner'],
+					[4, 'ElseIf other Then'],
+					[5, 'Exit Do'],
+					[4, 'Else'],
+					[5, isSub ? 'Return' : 'Return -1'],
+					[4, 'End If'],
+					[3, "lOoP\t' inner tail"],
+					[3, 'While True'],
+					[4, 'Exit Do'],
+					[4, 'Continue While'],
+					[4, 'Exit While'],
+					[3, 'End While'],
+					[3, "' outer loop café 😀  "],
+					[3, ' \t'],
+					[3, 'Continue Do'],
+					[2, 'Loop'],
+					[2, 'Do'],
+					[3, isSub ? 'Exit Sub' : 'Exit Function'],
+					[2, 'Loop While root.Then()'],
+					[2, 'Do REM post-test'],
+					[2, 'lOoP\tUnTiL getText(text:="café") Like "caf*"'],
+					[2, 'If True Then'],
+					[3, 'Do'],
+					[4, 'Exit Do'],
+					[3, 'Loop'],
+					[2, 'Else'],
+					[3, "' after loop"],
+					[2, 'End If'],
+					[2, isSub ? 'Return' : 'Return 0'],
+					[1, 'End ' + (isSub ? 'Sub' : 'Function')],
+					[0, 'End ' + parent]
+				];
+				const join = (lines: string[]) => '\uFEFF' + lines.map((line, i) => line + (i < lines.length - 1 ? eols[i % eols.length]! : '')).join('');
+				const source = join(body.map(([, line]) => (line === ' \t' ? line : ' \t ' + line)));
+				const expected = join(body.map(([depth, line]) => (line === ' \t' ? line : indent.repeat(depth) + line)));
+				assert.equal(formatDocument(source, options), expected);
+				assert.equal(formatDocument(expected, options), expected);
+			}
+		}
+	}
+});
+
+test('malformed or unsupported Do loops roll back all tentative formatting', () => {
+	const unsupported = [
+		'Do',
+		'Loop',
+		'Loop While True',
+		'Loop Until True',
+		'Do While\nLoop',
+		'Do Until\nLoop',
+		'Do True\nLoop',
+		'Do If True\nLoop',
+		'Do While True\nLoop Until False',
+		'Do Until False\nLoop While True',
+		'Do While True\nLoop While True',
+		'Do Until False\nLoop Until False',
+		'Do\nLoop While',
+		'Do\nLoop Until',
+		'Do\nLoop True',
+		'Do\nLoop If True',
+		'Do While True Then\nLoop',
+		'Do\nLoop Until False Then',
+		'Do While Nothing\nLoop',
+		'Do\nLoop Until Nothing',
+		'Do While flag + 1\nLoop',
+		'Do\nLoop Until ready(x:=)',
+		'Do : Return\nLoop',
+		'Do\nLoop : Return',
+		'Do While True Until False\nLoop',
+		'Do\nLoop While True Until False',
+		'Do\nIf True Then\nLoop\nEnd If',
+		'If True Then\nDo\nEnd If\nLoop',
+		'Do\nWhile True\nLoop\nEnd While',
+		'While True\nDo\nEnd While\nLoop',
+		'Do\nElse\nLoop',
+		'Do\nElseIf True Then\nLoop',
+		'Do\nEnd Sub',
+		'Do\nEnd Function',
+		'Do\nEnd Module',
+		'Do\nEnd Do',
+		'Exit Do',
+		'Continue Do',
+		'Do\nLoop\nExit Do',
+		'While True\nContinue Do\nEnd While',
+		'Do\nContinue While\nLoop',
+		'Do\nContinue Do extra\nLoop',
+		'Do\nExit Do extra\nLoop',
+		'Do\nDim x = 1\nLoop',
+		'Do\nvalue = 1\nLoop',
+		'Do\nCall Run()\nLoop',
+		'Do\nReturn <x/>\nLoop',
+		'Do\nReturn $"text"\nLoop',
+		'Do While True _\nAndAlso False\nLoop',
+		'Do\nLoop Until True\u2003And False',
+		'Do\u2003While True\nLoop',
+		'Do\nLoop\u2003Until False',
+		'Do\nFor i = 1 To 2\nNext\nLoop'
+	];
+	for (const procedure of ['Sub S()', 'Function F() As Integer']) {
+		const end = procedure.startsWith('Sub') ? 'Sub' : 'Function';
+		for (const contents of unsupported) {
+			const source = '  Module M\n' + procedure + '\nIf True Then\nEnd If\nDo While True\nLoop\n' + contents + '\nEnd ' + end + '\nEnd Module';
+			for (const options of indentationOptions) assert.equal(formatDocument(source, options), source, contents);
+		}
+	}
+	for (const parent of ['Module', 'Class', 'Structure']) {
+		const source = '  ' + parent + ' M\nDo\nLoop\nEnd ' + parent;
 		assert.equal(formatDocument(source), source);
 	}
 });
