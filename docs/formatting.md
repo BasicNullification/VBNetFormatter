@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [Project overview](../README.md) · [Tokenizer reference](tokenizer.md)
 
-The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While, Do/Loop, For/Next and Try subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported If, While, Do, For or Try branch body adds one further level.
+The standalone engine currently supports bounded standalone Module, Class and Structure shapes, including the procedure, Return, Exit, If, While, Do/Loop, For/Next, Try, With, Using and SyncLock subsets below. It validates the entire document before returning any changed source. Unsupported code leaves the entire document unchanged, including any otherwise supported declaration elsewhere in that document. Token recognition alone does not authorize indentation inside XML or other unsupported contexts. Procedure-body indentation levels below describe statements directly inside a procedure; each supported block or Try branch body adds one further level.
 
 ## Comment-only Module blocks
 
@@ -212,7 +212,7 @@ Module Example
 End Module
 ```
 
-General conditions, single-line statements, labels and control-flow forms other than the supported If, While, Do/Loop, For/Next and Try blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
+General conditions, single-line statements, labels and control-flow forms other than the supported If, While, Do/Loop, For/Next, Try, With, Using and SyncLock blocks remain unsupported. An ElseIf or Else outside an open If, an ElseIf after Else, duplicate Else branches, malformed branch lines, unmatched/malformed terminators and a procedure ending before all its If blocks close preserve the entire document. If blocks outside a supported procedure and unsupported statements, XML, interpolation or directives in any branch also preserve the entire document, including any earlier tentative indentation.
 
 ## While blocks
 
@@ -323,6 +323,35 @@ End Module
 [Exit Try](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/try-catch-finally-statement#parts) requires an enclosing Try or Catch branch. Existing Return, Exit Sub/Function and loop exits remain supported, subject to the [Finally transfer restriction](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/try-catch-finally-statement#finally-block): a transfer cannot leave any enclosing Finally. A loop or nested Try created inside Finally may use its own local exits; an exit targeting a loop outside that Finally preserves the whole document. Continue Try is unsupported. This is structural validation, without exception binding, reachability analysis or execution.
 
 Only leading indentation changes; comments, literals, casing, other spacing, blank-line whitespace, Unicode, BOM and physical EOLs remain exact. Missing/crossed boundaries, orphan or malformed branches/exits, unsupported statements and premature procedure/container closure preserve the entire original document. Exception-variable/type declarations, Catch When filters, Throw/rethrow, On Error and broader exception-handling syntax remain unsupported.
+
+## With, Using and SyncLock blocks
+
+Complete multiline `With expression … End With`, `Using expression … End Using` and `SyncLock expression … End SyncLock` blocks are accepted inside supported Subs and Functions. The ellipsis denotes separate body lines. These follow Microsoft's [With syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/with-end-with-statement#syntax), [Using expression form](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/using-statement#syntax) and [SyncLock syntax](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/synclock-statement#syntax).
+
+Each header accepts one bounded name operand: an ordinary/bracketed name, supported dotted member chain or call/indexer, optionally grouped. Existing argument-list and qualified-receiver restrictions apply. Examples include `With (customer.Address)`, `Using resources.Current` and `SyncLock Global.Gates.Get(, fallback:=gate)`. Direct literals/Nothing, New, operators, result-member access, multiple resources and Using declarations remain excluded. Header words/numbers require ASCII separation; punctuation boundaries may remain compact. Each header must fit on one physical line.
+
+Opening and matching End boundaries align at the surrounding body depth; contents receive one additional level. Empty, sibling and nested blocks are accepted, including mixed nesting with supported If, loops and Try branches. An End must match the top block, and Else/ElseIf/Catch/Finally cannot cross an open block. Comments and existing Returns/procedure/loop/Try exits follow the combined depth, retaining the Finally transfer restrictions. There are no Exit With, Exit Using or Exit SyncLock forms.
+
+For example, with four-space indentation:
+
+```vb
+Module Example
+    Sub Run()
+        Using resources.Current
+            SyncLock gate
+                With customer.Address
+                    ' supported body
+                End With
+            End SyncLock
+        End Using
+        Return
+    End Sub
+End Module
+```
+
+The formatter checks syntax boundaries without resolving types, resource acquisition/disposal or locks. It does not establish IDisposable compatibility or reference-type/nullness requirements; see Microsoft's [Using behavior](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/using-statement#behavior) and [SyncLock rules](https://learn.microsoft.com/en-us/dotnet/visual-basic/language-reference/statements/synclock-statement#rules). With's implicit leading-dot members, assignments and invocation statements remain outside the supported body subset, as do other new executable statements.
+
+Only leading indentation changes. Casing, literals, comments, inline/trailing spacing, blank-line whitespace, Unicode, BOM and physical EOLs remain exact. Unsupported headers/bodies, orphan or crossed boundaries, malformed branches/exits, missing terminators and premature procedure/container closure preserve the whole original document.
 
 ## Options and preservation
 
